@@ -15,7 +15,7 @@ import { site } from "../shared/site";
 import { parseVirtual, virtualUrl } from "../shared/virtual-path";
 import { askInWindow } from "./preview-ask";
 import { installPreviewCdp, openDevtoolsPanel } from "./preview-devtools";
-import { installPreviewDrive } from "./preview-drive";
+import { driverOf, installPreviewDrive } from "./preview-drive";
 import { CAN_PROFILE, createPreviewProfiler, installPreviewProfiler, PROFILE_MS } from "./preview-profile";
 import { installPreviewReports } from "./preview-reports";
 import { installPreviewRoutes } from "./preview-routes";
@@ -24,7 +24,7 @@ import "theme/components/button";
 import "theme/components/input";
 
 export interface PlaywrightCall {
-	"call": "run" | "goto" | "url" | "title" | "release" | "fetch" | "evaluate" | "errors" | "emulate" | "routes" | "routed" | "answer";
+	"call": "run" | "goto" | "reload" | "url" | "title" | "release" | "fetch" | "evaluate" | "errors" | "emulate" | "routes" | "routed" | "answer";
 	"args"?: unknown[];
 	"page"?: string;
 }
@@ -388,9 +388,14 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		const windows = servers.get(ask.port)?.windows;
 		const shown = used.findLast((element) => windows?.has(element) === true && element.bodyShown);
 
-		return shown === undefined || document.visibilityState !== "visible"
-			? "unwatched"
-			: askInWindow(shown, ask);
+		if (shown === undefined || document.visibilityState !== "visible") {
+			return "unwatched";
+		}
+
+		// (a test's page opens over its server's window)
+		shown.toFront();
+
+		return askInWindow(shown, ask);
 	});
 
 	const closeServer = (port: number): void => {
@@ -620,13 +625,12 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			throw new Error("no preview window is open");
 		}
 
-		const { windowDriver } = await import("@brianjenkins94/playwright");
-
+		const driver = await driverOf(page);
 		const sent = call === "goto"
 			? [await reached(String(given[0]))]
 			: given;
 
-		return (windowDriver(page)[call] as (...rest: unknown[]) => Promise<unknown>)(...sent);
+		return (driver[call] as (...rest: unknown[]) => Promise<unknown>)(...sent);
 	});
 }
 

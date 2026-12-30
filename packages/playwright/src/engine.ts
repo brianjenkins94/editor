@@ -1,14 +1,10 @@
-/**
- * The DOM side of the editor's Playwright: a locator's steps resolved against a document, the state of what they find,
- * and the actions done to it — run where the DOM is (the shell, in a preview's frame), never through a protocol. Its
- * target is Playwright's documented behaviour: text matched as a substring, case-insensitively and with whitespace
- * collapsed unless `exact`; elements hidden from assistive technology left out of role queries; one element for an
- * action (strict); an action waiting until its element can take it (attached, visible, enabled, not covered).
- *
- * `run(document, op)` answers an op once: done (with its value), not yet (why — the caller waits and asks again, as
- * Playwright's auto-waiting does) or an error that waiting won't fix. Everything an op carries is plain data, so it
- * crosses realms and the hub: a RegExp as its source and flags.
- */
+// The DOM side of the editor's Playwright, run where the page's DOM is (the shell, in a preview's frame), never through a
+// protocol. What a locator finds, an element's state, name, text and snapshot, and whether something covers it are
+// Playwright's own page script's to say (page-script.ts); the mouse, keys and focus are made here, as Chromium makes them.
+//
+// `run(document, op)` answers an op once: done (with its value), not yet (why: the caller waits and asks again, as
+// Playwright's auto-waiting does) or an error that waiting won't fix. Everything an op carries is plain data, so it
+// crosses realms and the hub: a RegExp as its source and flags.
 
 /** A text to match: a string, or a RegExp as its source and flags. */
 export type TextMatch = string | { "source": string; "flags": string };
@@ -40,850 +36,144 @@ export type Action =
 	| "text" | "textContent" | "innerText" | "innerHTML" | "inputValue" | "getAttribute" | "boundingBox" | "css"
 	| "isVisible" | "isHidden" | "isEnabled" | "isDisabled" | "isChecked" | "isEditable" | "isFocused"
 	| "click" | "dblclick" | "hover" | "focus" | "blur" | "fill" | "clear" | "press" | "pressSequentially"
-	| "check" | "uncheck" | "selectOption" | "dispatchEvent" | "scrollIntoViewIfNeeded" | "waitFor" | "evaluate" | "ariaSnapshot";
+	| "check" | "uncheck" | "selectOption" | "dispatchEvent" | "scrollIntoViewIfNeeded" | "waitFor" | "evaluate" | "ariaSnapshot"
+	// (the page's own, of no element: `page.mouse`, `page.keyboard`)
+	| "mouse" | "keyboard";
 
 /** An op's answer: its value; not yet, and why; or an error waiting won't fix. */
 export type Outcome = { "done": true; "value"?: unknown } | { "done": false; "why": string } | { "error": string };
 
-const NOT_TEXT = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD"]);
 
-// ── matching text ─────────────────────────────────────────────────────────────────────────────────────────────────────
+const windowOf = (element: Element): Window & typeof globalThis => element.ownerDocument.defaultView as Window & typeof globalThis;
 
-/** Whitespace collapsed to single spaces, and trimmed — as Playwright compares text. */
-function normalized(text: string): string {
-	return text.replaceAll(/\s+/gu, " ").trim();
-}
-
-/** Whether `text` matches: a RegExp tests it; a string is contained in it, case-insensitively, or with `exact`, is it. */
-function matches(text: string, match: TextMatch, exact = false): boolean {
-	const value = normalized(text);
-
-	if (typeof match !== "string") {
-		return new RegExp(match.source, match.flags.replace("g", "")).test(value);
-	}
-
-	return exact ? value === normalized(match) : value.toLowerCase().includes(normalized(match).toLowerCase());
-}
-
-/** An element's text as Playwright reads it for text matching: its descendants' text, a button-like input's value,
- *  scripts and styles left out. */
-function elementText(element: Element): string {
-	if (element.tagName === "INPUT" && ["button", "submit", "reset"].includes((element as HTMLInputElement).type)) {
-		return (element as HTMLInputElement).value;
-	}
-
-	let text = "";
-
-	for (const child of element.childNodes) {
-		if (child.nodeType === 3) {
-			text += child.nodeValue ?? "";
-		} else if (child.nodeType === 1 && !NOT_TEXT.has((child as Element).tagName)) {
-			text += elementText(child as Element);
-		}
-	}
-
-	// (an open shadow root's too, as Playwright reads it)
-	for (const child of element.shadowRoot?.childNodes ?? []) {
-		if (child.nodeType === 3) {
-			text += child.nodeValue ?? "";
-		} else if (child.nodeType === 1 && !NOT_TEXT.has((child as Element).tagName)) {
-			text += elementText(child as Element);
-		}
-	}
-
-	return text;
-}
-
-/** Whether `host` holds `element`, across shadow roots. */
-function isHostOf(host: Element, element: Element): boolean {
-	for (let at = composedParent(element); at !== null; at = composedParent(at)) {
-		if (at === host) {
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/** An element's parent, or the host of the shadow root it's at the top of. */
+// What holds `element`, across shadow roots.
 function composedParent(element: Element): Element | null {
 	return element.parentElement ?? (element.getRootNode() as ShadowRoot).host ?? null;
 }
 
-// ── visibility and state ─────────────────────────────────────────────────────────────────────────────────────────────
+interface ParsedSelector { "parts": unknown[] }
 
-const windowOf = (element: Element): Window & typeof globalThis => element.ownerDocument.defaultView as Window & typeof globalThis;
-
-/** Playwright's visible: a non-empty box, and not `visibility: hidden` (an element with `display: contents` is visible
- *  when a child is). */
-export function isVisible(element: Element): boolean {
-	const style = windowOf(element).getComputedStyle(element);
-
-	if (style.display === "contents") {
-		return [...element.children].some(isVisible);
-	}
-
-	if (style.visibility === "hidden" || style.visibility === "collapse") {
-		return false;
-	}
-
-	const box = element.getBoundingClientRect();
-
-	return box.width > 0 && box.height > 0;
+// What's used of Playwright's InjectedScript.
+interface Injected {
+	"parseSelector": (selector: string) => ParsedSelector;
+	"querySelectorAll": (selector: ParsedSelector, root: Node) => Element[];
+	"elementState": (node: Node, state: string, frameVisible: boolean) => { "matches": boolean; "received": string };
+	"retarget": (node: Node, behavior: string) => Element | null;
+	"expectHitTarget": (point: { "x": number; "y": number }, element: Element) => "done" | { "hitTargetDescription": string };
+	"previewNode": (node: Node) => string;
+	"fill": (node: Node, value: string) => string;
+	"selectOptions": (node: Node, options: unknown[]) => string[] | string;
+	"dispatchEvent": (node: Node, type: string, init: object) => void;
+	"strictModeViolationError": (selector: ParsedSelector, matches: Element[]) => Error;
+	"ariaSnapshot": (node: Node, options: { "mode": string }) => string;
+	"utils": {
+		"elementText": (cache: Map<Element, unknown>, element: Element) => { "full": string };
+		"isElementVisible": (element: Element) => boolean;
+		"getAriaRole": (element: Element) => string | null;
+		"getElementAccessibleNameText": (element: Element, includeHidden: boolean) => string;
+	};
 }
 
-/** Hidden from assistive technology: not rendered (display: none or hidden up the tree), `visibility: hidden`, or under
- *  `aria-hidden="true"`. */
-function hiddenForAria(element: Element): boolean {
-	for (let at: Element | null = element; at !== null; at = composedParent(at)) {
-		if (at.getAttribute("aria-hidden") === "true") {
-			return true;
-		}
-	}
+const OPTIONS = { "isUnderTest": false, "sdkLanguage": "javascript", "frameSeq": 0, "testIdAttributeName": "data-testid", "stableRafCount": 1, "browserName": "chromium", "shouldPrependErrorPrefix": false, "isUtilityWorld": false, "customEngines": [] };
+const known = new WeakMap<Document, Injected>();
+let pageScript: string | undefined;
 
-	const style = windowOf(element).getComputedStyle(element);
-
-	if (style.visibility === "hidden" || style.visibility === "collapse") {
-		return true;
-	}
-
-	// (checkVisibility is false for anything in a display: none subtree; an <option> renders through its <select>)
-	const check = (element as Element & { "checkVisibility"?: () => boolean }).checkVisibility;
-
-	// (nor is `display: contents`, a slot's, hidden for having no box of its own: what's in it renders)
-	return element.tagName !== "OPTION" && style.display !== "contents" && check !== undefined && !check.call(element);
+export function usePageScript(source: string): void {
+	pageScript = source;
 }
 
-const DISABLEABLE = new Set(["BUTTON", "INPUT", "SELECT", "TEXTAREA", "OPTION", "OPTGROUP", "FIELDSET"]);
+// Playwright's own page script, run in the page's window, as Playwright runs it: once for each document.
+function injected(document: Document): Injected {
+	let script = known.get(document);
 
-/** Disabled: natively (the element, an enclosing disabled <fieldset> outside its first <legend>, an <option>'s
- *  disabled <optgroup>) or by `aria-disabled="true"` on it or above it. */
-export function isDisabled(element: Element): boolean {
-	if (DISABLEABLE.has(element.tagName) && element.hasAttribute("disabled")) {
-		return true;
-	}
-
-	for (let at = element.parentElement; at !== null; at = at.parentElement) {
-		if (DISABLEABLE.has(element.tagName) && at.tagName === "FIELDSET" && at.hasAttribute("disabled") && !at.querySelector(":scope > legend")?.contains(element)) {
-			return true;
+	if (script === undefined) {
+		if (pageScript === undefined) {
+			throw new Error("Unable to drive a page without Playwright's page script.");
 		}
 
-		if (element.tagName === "OPTION" && at.tagName === "OPTGROUP" && at.hasAttribute("disabled")) {
-			return true;
-		}
+		const view = document.defaultView as unknown as { "eval": (code: string) => Injected };
+
+		script = view.eval(`(() => { const module = {}; ${pageScript}; return new (module.exports.InjectedScript())(globalThis, ${JSON.stringify(OPTIONS)}); })()`);
+		known.set(document, script);
 	}
 
-	for (let at: Element | null = element; at !== null; at = composedParent(at)) {
-		if (at.getAttribute("aria-disabled") === "true") {
-			return true;
-		}
-	}
-
-	return false;
+	return script;
 }
 
-const TEXT_INPUTS = new Set(["", "text", "search", "url", "tel", "email", "password", "number", "date", "datetime-local", "month", "week", "time", "color"]);
+const elementText = (element: Element): string => injected(element.ownerDocument).utils.elementText(new Map(), element).full;
+const stateOf = (element: Element, state: string): boolean => injected(element.ownerDocument).elementState(element, state, true).matches;
 
-/** Editable: enabled, not read-only, and something that takes text — an input that does, a textarea, a select, or
- *  content-editable. */
-export function isEditable(element: Element): boolean {
-	if (isDisabled(element) || element.hasAttribute("readonly") || element.getAttribute("aria-readonly") === "true") {
-		return false;
-	}
-
-	if (element.tagName === "INPUT") {
-		return TEXT_INPUTS.has((element as HTMLInputElement).type);
-	}
-
-	return element.tagName === "TEXTAREA" || element.tagName === "SELECT" || (element as HTMLElement).isContentEditable;
-}
-
-/** Checked: a checkbox's or radio's, or `aria-checked` ("mixed" counts as checked); undefined when it can't be. */
+export const isVisible = (element: Element): boolean => injected(element.ownerDocument).utils.isElementVisible(element);
+export const isDisabled = (element: Element): boolean => stateOf(element, "disabled");
+export const isEditable = (element: Element): boolean => stateOf(element, "editable");
 function checkedOf(element: Element): boolean | undefined {
-	if (element.tagName === "INPUT" && ["checkbox", "radio"].includes((element as HTMLInputElement).type)) {
-		return (element as HTMLInputElement).checked;
-	}
-
-	const aria = element.getAttribute("aria-checked");
-
-	return aria === null ? undefined : aria === "true" || aria === "mixed";
-}
-
-// ── roles and accessible names ───────────────────────────────────────────────────────────────────────────────────────
-
-const INPUT_ROLES: Record<string, string> = { "button": "button", "file": "button", "submit": "button", "reset": "button", "image": "button", "checkbox": "checkbox", "radio": "radio", "range": "slider", "number": "spinbutton", "search": "searchbox", "email": "textbox", "tel": "textbox", "text": "textbox", "url": "textbox", "password": "textbox", "": "textbox" };
-const SECTIONING = "article, aside, main, nav, section";
-// (what HTML gives an element whatever it holds and wherever it is)
-const TAG_ROLES: Record<string, string> = { "ARTICLE": "article", "ASIDE": "complementary", "BLOCKQUOTE": "blockquote", "CAPTION": "caption", "CODE": "code", "DD": "definition", "DEL": "deletion", "DETAILS": "group", "DFN": "term", "DIALOG": "dialog", "DT": "term", "EM": "emphasis", "FIELDSET": "group", "FIGURE": "figure", "HR": "separator", "INS": "insertion", "LI": "listitem", "MAIN": "main", "MARK": "mark", "MENU": "list", "METER": "meter", "NAV": "navigation", "OL": "list", "OPTGROUP": "group", "OPTION": "option", "OUTPUT": "status", "P": "paragraph", "PROGRESS": "progressbar", "SEARCH": "search", "STRONG": "strong", "SUB": "subscript", "SUP": "superscript", "SVG": "img", "TABLE": "table", "TBODY": "rowgroup", "TEXTAREA": "textbox", "TFOOT": "rowgroup", "THEAD": "rowgroup", "TIME": "time", "TR": "row", "UL": "list" };
-
-/** An element's role: its `role` attribute's first token, else the one HTML gives it (the common ones). */
-export function roleOf(element: Element): string | undefined {
-	const explicit = element.getAttribute("role")?.trim().split(/\s+/u)[0];
-
-	if (explicit !== undefined && explicit !== "") {
-		return explicit;
-	}
-
-	// (an <svg>'s is lowercase in an HTML page)
-	const tag = element.tagName.toUpperCase();
-	const named = (): boolean => element.hasAttribute("aria-label") || element.hasAttribute("aria-labelledby") || element.hasAttribute("title");
-
-	switch (tag) {
-		case "A": case "AREA": return element.hasAttribute("href") ? "link" : undefined;
-		case "BUTTON": return "button";
-		case "INPUT": {
-			const input = element as HTMLInputElement;
-
-			if (input.type === "hidden") {
-				return undefined;
-			}
-
-			return input.hasAttribute("list") && ["", "text", "search", "email", "tel", "url"].includes(input.type) ? "combobox" : INPUT_ROLES[input.type] ?? "textbox";
-		}
-		case "SELECT": return (element as HTMLSelectElement).multiple || (element as HTMLSelectElement).size > 1 ? "listbox" : "combobox";
-		case "IMG": return element.getAttribute("alt") === "" && !named() ? "presentation" : "img";
-		case "H1": case "H2": case "H3": case "H4": case "H5": case "H6": return "heading";
-		case "HEADER": return element.closest(SECTIONING) === null || element.closest(SECTIONING) === element ? "banner" : undefined;
-		case "FOOTER": return element.closest(SECTIONING) === null || element.closest(SECTIONING) === element ? "contentinfo" : undefined;
-		case "SECTION": return named() ? "region" : undefined;
-		case "FORM": return named() ? "form" : undefined;
-		case "TD": return "cell";
-		case "TH": return element.closest("thead") !== null || element.getAttribute("scope") === "col" ? "columnheader" : "rowheader";
-		default: return TAG_ROLES[tag];
+	try {
+		return stateOf(element, "checked");
+	} catch {
+		return undefined;
 	}
 }
 
-/** Roles whose name comes from their content when nothing names them (WAI-ARIA's "name from: contents"). */
-const NAME_FROM_CONTENT = new Set(["button", "cell", "checkbox", "columnheader", "gridcell", "heading", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "row", "rowheader", "switch", "tab", "tooltip", "treeitem"]);
-
-/** A subtree's text for a name: text nodes, an image's alt, a named element's name, hidden parts left out, a space
- *  around what renders as a block. */
-// (inside a label, each control gives its value and all else its text: `within` is what's being named, which gives neither)
-function contentName(element: Element, includeHidden: boolean, within?: Element): string {
-	let text = "";
-	// (what it renders: an open shadow root's instead of its own children, and a slot's assigned nodes, or else its fallback)
-	const assigned = element.tagName === "SLOT" ? (element as HTMLSlotElement).assignedNodes() : [];
-	const children = element.shadowRoot?.childNodes ?? (assigned.length > 0 ? assigned : element.childNodes);
-
-	for (const child of children) {
-		if (child.nodeType === 3) {
-			text += child.nodeValue ?? "";
-			continue;
-		}
-
-		if (child.nodeType !== 1 || NOT_TEXT.has((child as Element).tagName)) {
-			continue;
-		}
-
-		const each = child as Element;
-
-		if (!includeHidden && hiddenForAria(each)) {
-			continue;
-		}
-
-		const part = each === within ? "" : partName(each, includeHidden, within);
-		const display = windowOf(each).getComputedStyle(each).display;
-
-		text += display === "inline" && each.tagName !== "BR" ? part : ` ${part} `;
-	}
-
-	return text;
+function quoted(text: TextMatch, exact = false): string {
+	return typeof text === "string" ? `${JSON.stringify(text)}${exact ? "s" : "i"}` : regex(text);
 }
 
-// Roles whose text isn't part of what they're in: a spinner's or a badge's status, say, inside a button.
-const NOT_IN_CONTENT = new Set(["alert", "alertdialog", "application", "article", "banner", "blockquote", "complementary", "dialog", "feed", "figure", "form", "grid", "group", "img", "log", "main", "marquee", "math", "menu", "menubar", "navigation", "note", "radiogroup", "search", "separator", "status", "tablist", "tabpanel", "timer", "toolbar", "tree", "treegrid"]);
-const RANGES = new Set(["meter", "progressbar", "scrollbar", "slider", "spinbutton"]);
-// (roles ARIA doesn't let be named)
-const NAMELESS = new Set(["caption", "code", "definition", "deletion", "emphasis", "generic", "insertion", "mark", "paragraph", "presentation", "strong", "subscript", "superscript", "term", "time"]);
-
-/** What an element inside a label, or a button's own content, adds to that name. */
-function partName(element: Element, includeHidden: boolean, within?: Element): string {
-	const role = roleOf(element) ?? "";
-
-	if (role === "textbox" || role === "searchbox") {
-		return (element as HTMLInputElement).value ?? element.textContent;
-	}
-
-	if (element.tagName === "SELECT") {
-		return [...(element as HTMLSelectElement).selectedOptions].map((option) => option.label).join(" ");
-	}
-
-	if (RANGES.has(role)) {
-		return element.getAttribute("aria-valuetext") ?? element.getAttribute("aria-valuenow") ?? element.getAttribute("value") ?? "";
-	}
-
-	const label = element.getAttribute("aria-label")?.trim();
-
-	if (label !== undefined && label !== "") {
-		return label;
-	}
-
-	if (element.tagName === "IMG") {
-		return element.getAttribute("alt") ?? "";
-	}
-
-	if (element.tagName === "svg") {
-		return element.querySelector(":scope > title")?.textContent ?? "";
-	}
-
-	return within === undefined && NOT_IN_CONTENT.has(role) ? element.getAttribute("title") ?? "" : contentName(element, includeHidden, within);
+function quotedValue(text: TextMatch, exact = false): string {
+	return typeof text === "string" ? `"${text.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"")}"${exact ? "s" : "i"}` : regex(text);
 }
 
-/** An element's accessible name, the common parts of the computation: aria-labelledby, aria-label, a control's labels,
- *  an image's alt, a button-like input's value, a fieldset's legend, a table's caption, its content (for the roles
- *  named from it), its title, and a text field's placeholder last. */
-export function nameOf(element: Element, includeHidden = false): string {
-	const document = element.ownerDocument;
-	const labelledBy = element.getAttribute("aria-labelledby")?.trim();
+function regex({ source, flags }: { "source": string; "flags": string }): string {
+	const written = `/${source}/${flags}`;
 
-	if (NAMELESS.has(roleOf(element) ?? "")) {
-		return "";
-	}
-
-	if (labelledBy !== undefined && labelledBy !== "") {
-		const named = labelledBy.split(/\s+/u).map((id) => document.getElementById(id)).filter((each) => each !== null).map((each) => normalized(each.getAttribute("aria-label") ?? contentName(each, true, element)));
-
-		if (named.join("") !== "") {
-			return normalized(named.join(" "));
-		}
-	}
-
-	const label = element.getAttribute("aria-label")?.trim();
-
-	if (label !== undefined && label !== "") {
-		return normalized(label);
-	}
-
-	const tag = element.tagName;
-
-	if (tag === "INPUT" && ["button", "submit", "reset"].includes((element as HTMLInputElement).type)) {
-		const input = element as HTMLInputElement;
-
-		return normalized(input.value !== "" || input.hasAttribute("value") ? input.value : input.type === "submit" ? "Submit" : input.type === "reset" ? "Reset" : "");
-	}
-
-	if (tag === "INPUT" && (element as HTMLInputElement).type === "image" || tag === "IMG" || tag === "AREA") {
-		const alt = element.getAttribute("alt");
-
-		if (alt !== null) {
-			return normalized(alt);
-		}
-	}
-
-	const labels = (element as HTMLInputElement).labels;
-
-	if (labels !== undefined && labels !== null && labels.length > 0) {
-		return normalized([...labels].map((each) => contentName(each, includeHidden, element)).join(" "));
-	}
-
-	if (tag === "FIELDSET") {
-		const legend = element.querySelector(":scope > legend");
-
-		if (legend !== null) {
-			return normalized(contentName(legend, includeHidden, element));
-		}
-	}
-
-	if (tag === "TABLE" || tag === "FIGURE" || tag === "svg") {
-		const caption = element.querySelector(":scope > caption, :scope > figcaption, :scope > title");
-
-		if (caption !== null) {
-			return normalized(tag === "svg" ? caption.textContent ?? "" : contentName(caption, includeHidden, element));
-		}
-	}
-
-	const role = roleOf(element);
-
-	if (role !== undefined && NAME_FROM_CONTENT.has(role)) {
-		const content = normalized(contentName(element, includeHidden));
-
-		if (content !== "") {
-			return content;
-		}
-	}
-
-	const title = element.getAttribute("title");
-
-	if (title !== null && title.trim() !== "") {
-		return normalized(title);
-	}
-
-	return normalized(element.getAttribute("placeholder") ?? "");
+	return /[uv]/u.test(flags) ? written : written.replaceAll(/(^|[^\\])(\\\\)*(["'`])/gu, "$1$2\\$3").replaceAll(">>", "\\>\\>");
 }
 
-/** A heading's level: an h1–h6's own (its aria-level doesn't change it, as in Playwright), else its aria-level. */
-function headingLevel(element: Element): number | undefined {
-	if (/^H[1-6]$/u.test(element.tagName)) {
-		return Number(element.tagName[1]);
-	}
+const ATTRIBUTES = { "placeholder": "placeholder", "altText": "alt", "title": "title" };
 
-	const aria = Number(element.getAttribute("aria-level"));
+// A step as Playwright writes it in a selector.
+function partsOf(step: Step): string[] {
+	switch (step.kind) {
+		case "css": return [step.selector];
+		case "role": {
+			const { name, exact, includeHidden, checked, disabled, selected, expanded, level, pressed } = step;
+			const states = Object.entries({ checked, disabled, selected, expanded, "include-hidden": includeHidden, level }).filter(([, value]) => value !== undefined).map(([key, value]) => `[${key}=${String(value)}]`);
 
-	return Number.isInteger(aria) && aria > 0 ? aria : undefined;
-}
-
-function selectedOf(element: Element): boolean | undefined {
-	if (element.tagName === "OPTION") {
-		return (element as HTMLOptionElement).selected;
-	}
-
-	const aria = element.getAttribute("aria-selected");
-
-	return aria === null ? undefined : aria === "true";
-}
-
-/** Whether `element` is what a role step asks for. */
-function roleMatches(element: Element, step: Extract<Step, { "kind": "role" }>): boolean {
-	if (roleOf(element) !== step.role || (step.includeHidden !== true && hiddenForAria(element))) {
-		return false;
-	}
-
-	if (step.checked !== undefined && checkedOf(element) !== step.checked) {
-		return false;
-	}
-
-	if (step.disabled !== undefined && isDisabled(element) !== step.disabled) {
-		return false;
-	}
-
-	// (without aria-expanded it's neither expanded nor collapsed: `expanded: false` doesn't find it)
-	if (step.expanded !== undefined && (element.getAttribute("aria-expanded") === null || (element.getAttribute("aria-expanded") === "true") !== step.expanded)) {
-		return false;
-	}
-
-	if (step.pressed !== undefined && (element.getAttribute("aria-pressed") === "true") !== step.pressed) {
-		return false;
-	}
-
-	if (step.selected !== undefined && selectedOf(element) !== step.selected) {
-		return false;
-	}
-
-	if (step.level !== undefined && headingLevel(element) !== step.level) {
-		return false;
-	}
-
-	return step.name === undefined || matches(nameOf(element, step.includeHidden === true), step.name, step.exact);
-}
-
-// ── what a page says ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** An element as a page's outline has it: its role, name and state, and what's in it. */
-interface Said { "role": string; "name": string; "states": string[]; "props": [string, string][]; "children": (Said | string)[] }
-
-// The roles each state is said of.
-const CHECKABLE = new Set(["checkbox", "menuitemcheckbox", "menuitemradio", "option", "radio", "switch", "treeitem"]);
-const EXPANDABLE = new Set(["application", "button", "checkbox", "columnheader", "combobox", "gridcell", "link", "listbox", "menuitem", "menuitemcheckbox", "menuitemradio", "row", "rowheader", "switch", "tab", "treeitem"]);
-const LEVELLED = new Set(["heading", "listitem", "row", "treeitem"]);
-const REQUIRABLE = new Set(["checkbox", "columnheader", "combobox", "gridcell", "listbox", "radiogroup", "rowheader", "searchbox", "spinbutton", "switch", "textbox", "tree", "treegrid"]);
-const SELECTABLE = new Set(["columnheader", "gridcell", "option", "row", "rowheader", "tab", "treeitem"]);
-const NEVER_DISABLED = new Set(["alert", "article", "banner", "blockquote", "caption", "cell", "code", "complementary", "contentinfo", "definition", "deletion", "dialog", "emphasis", "figure", "form", "heading", "img", "insertion", "list", "listitem", "main", "mark", "meter", "navigation", "paragraph", "progressbar", "region", "rowgroup", "search", "status", "strong", "subscript", "superscript", "table", "tabpanel", "term", "time", "tooltip"]);
-
-function statesOf(element: Element, role: string): string[] {
-	const states: string[] = [];
-	const mixed = (name: string): boolean => element.getAttribute(name) === "mixed";
-	const level = headingLevel(element);
-
-	if (CHECKABLE.has(role) && checkedOf(element) === true || (element as HTMLInputElement).indeterminate === true) {
-		states.push(mixed("aria-checked") || (element as HTMLInputElement).indeterminate === true ? "checked=mixed" : "checked");
-	}
-
-	// (a disabled fieldset is said of what's in it)
-	if (!NEVER_DISABLED.has(role) && isDisabled(element) && !(element.tagName === "FIELDSET" && element.hasAttribute("disabled"))) {
-		states.push("disabled");
-	}
-
-	if (EXPANDABLE.has(role) && element.getAttribute("aria-expanded") === "true") {
-		states.push("expanded");
-	}
-
-	if (LEVELLED.has(role) && level !== undefined) {
-		states.push(`level=${String(level)}`);
-	}
-
-	if (role === "button" && (element.getAttribute("aria-pressed") === "true" || mixed("aria-pressed"))) {
-		states.push(mixed("aria-pressed") ? "pressed=mixed" : "pressed");
-	}
-
-	if (REQUIRABLE.has(role) && (element.hasAttribute("required") || element.getAttribute("aria-required") === "true")) {
-		states.push("required");
-	}
-
-	if (SELECTABLE.has(role) && selectedOf(element) === true) {
-		states.push("selected");
-	}
-
-	return states;
-}
-
-/** Runs of text joined, whitespace collapsed; and none, where all it says is its element's name. */
-function joined(children: (Said | string)[], name: string): (Said | string)[] {
-	const merged: (Said | string)[] = [];
-
-	for (const child of children) {
-		if (typeof child === "string" && typeof merged.at(-1) === "string") {
-			merged.push(String(merged.pop()) + child);
-		} else {
-			merged.push(child);
+			return [`internal:role=${step.role}${states.join("")}${name === undefined ? "" : `[name=${quotedValue(name, exact)}]`}${pressed === undefined ? "" : `[pressed=${String(pressed)}]`}`];
 		}
-	}
-
-	const said = merged.map((child) => (typeof child === "string" ? normalized(child) : child)).filter((child) => child !== "");
-
-	return said.length === 1 && said[0] === name ? [] : said;
-}
-
-/** What `element` says, put in `into`: itself where it has a role, else what's in it. */
-function sayInto(into: (Said | string)[], element: Element): void {
-	if (NOT_TEXT.has(element.tagName) || hiddenForAria(element)) {
-		return;
-	}
-
-	const role = element.tagName === "IFRAME" ? "iframe" : roleOf(element);
-	const input = ["INPUT", "TEXTAREA"].includes(element.tagName) && !["checkbox", "radio", "file"].includes((element as HTMLInputElement).type);
-	const itself = role === undefined || role === "presentation" || role === "none"
-		? undefined
-		: { "role": role, "name": role === "iframe" ? "" : nameOf(element), "states": statesOf(element, role), "props": [], "children": input ? [(element as HTMLInputElement).value] : [] } as Said;
-	const children = itself?.children ?? into;
-	const block = windowOf(element).getComputedStyle(element).display === "inline" && element.tagName !== "BR" ? "" : " ";
-	const assigned = element.tagName === "SLOT" ? (element as HTMLSlotElement).assignedNodes() : [];
-
-	children.push(block);
-
-	// (its own children that no slot shows aren't rendered, and those one does are said there)
-	for (const child of element.shadowRoot?.childNodes ?? (assigned.length > 0 ? assigned : element.childNodes)) {
-		if (child.nodeType === 1) {
-			sayInto(children, child as Element);
-		} else if (child.nodeType === 3 && role !== "textbox" && !(element.tagName === "DETAILS" && !(element as HTMLDetailsElement).open)) {
-			children.push(child.nodeValue ?? "");
-		}
-	}
-
-	children.push(block);
-
-	if (itself === undefined) {
-		return;
-	}
-
-	itself.children = joined(children, itself.name);
-
-	if (role === "link" && element.hasAttribute("href")) {
-		itself.props.push(["url", element.getAttribute("href")!]);
-	}
-
-	const placeholder = element.getAttribute("placeholder");
-
-	if (role === "textbox" && placeholder !== null && placeholder !== itself.name) {
-		itself.props.push(["placeholder", placeholder]);
-	}
-
-	into.push(itself);
-}
-
-/** Whether YAML would read `text` as something else than the text it is. */
-function quotable(text: string): boolean {
-	return text === "" || /^\s|\s$|^-|[\n:](?:\s|$)|\s#|[\n\r]|^[&*\],?!>|@"'#%[]|[{}`]/u.test(text) || !Number.isNaN(Number(text)) || /^(?:y|n|yes|no|true|false|on|off|null|~|[-+]?\.(?:inf|nan))$/iu.test(text);
-}
-
-function outlined(said: (Said | string)[], depth: number): string[] {
-	const indent = "  ".repeat(depth);
-	const value = (text: string): string => (quotable(text) ? JSON.stringify(text) : text);
-
-	return said.flatMap((each) => {
-		if (typeof each === "string") {
-			return [`${indent}- text: ${value(each)}`];
-		}
-
-		const key = [each.role, ...each.name === "" ? [] : [JSON.stringify(each.name)], ...each.states.map((state) => `[${state}]`)].join(" ");
-		const written = `${indent}- ${quotable(key) ? `'${key.replaceAll("'", "''")}'` : key}`;
-
-		if (each.props.length === 0 && each.children.length === 0) {
-			return [written];
-		}
-
-		if (each.props.length === 0 && each.children.length === 1 && typeof each.children[0] === "string") {
-			return [`${written}: ${value(each.children[0])}`];
-		}
-
-		return [`${written}:`, ...each.props.map(([name, text]) => `${indent}  - /${name}: ${value(text)}`), ...outlined(each.children, depth + 1)];
-	});
-}
-
-/** What `element` says to assistive technology, as Playwright's ariaSnapshot writes it: a line for each role, with its
- *  name and states, and text, nested as they are. */
-function outlineOf(element: Element): string {
-	const said: (Said | string)[] = [];
-
-	sayInto(said, element);
-
-	return outlined(joined(said, ""), 0).join("\n");
-}
-
-/** A form control's label texts: aria-labelledby's, aria-label, and its <label>s'. */
-function labelTexts(element: Element): string[] {
-	const texts: string[] = [];
-	const document = element.ownerDocument;
-
-	for (const id of element.getAttribute("aria-labelledby")?.trim().split(/\s+/u) ?? []) {
-		const each = id === "" ? null : document.getElementById(id);
-
-		if (each !== null) {
-			texts.push(elementText(each));
-		}
-	}
-
-	const label = element.getAttribute("aria-label");
-
-	if (label !== null) {
-		texts.push(label);
-	}
-
-	for (const each of (element as HTMLInputElement).labels ?? []) {
-		texts.push(elementText(each));
-	}
-
-	return texts;
-}
-
-// ── resolving steps ──────────────────────────────────────────────────────────────────────────────────────────────────
-
-type Scope = Document | Element;
-
-/** Every element within `scope`, in document order, going into open shadow roots: each root's after its host. */
-function within(scope: Scope | ShadowRoot): Element[] {
-	const found: Element[] = [];
-	const shadow = (scope as Element).shadowRoot;
-
-	if (shadow !== undefined && shadow !== null) {
-		found.push(...within(shadow));
-	}
-
-	for (const element of scope.querySelectorAll("*")) {
-		found.push(element);
-
-		if (element.shadowRoot !== null) {
-			found.push(...within(element.shadowRoot));
-		}
-	}
-
-	return found;
-}
-
-/** A selector list's complex selectors, each its compounds and the combinator before each: split only at the top level,
- *  not inside a string, `[…]` or `(…)`. Each compound is the browser's own to match. */
-function splitSelector(selector: string): { "combinator": string; "compound": string }[][] {
-	const complexes: { "combinator": string; "compound": string }[][] = [[]];
-	let compound = "";
-	let combinator = "";
-	let depth = 0;
-	let quote = "";
-
-	const finish = (): void => {
-		if (compound !== "") {
-			complexes.at(-1)!.push({ "combinator": combinator, "compound": compound });
-			compound = "";
-			combinator = "";
-		}
-	};
-
-	for (let at = 0; at < selector.length; at += 1) {
-		const character = selector[at]!;
-
-		if (quote !== "") {
-			compound += character;
-
-			if (character === "\\") {
-				at += 1;
-				compound += selector[at] ?? "";
-			} else if (character === quote) {
-				quote = "";
-			}
-		} else if (character === "\"" || character === "'") {
-			quote = character;
-			compound += character;
-		} else if (character === "\\") {
-			at += 1;
-			compound += character + (selector[at] ?? "");
-		} else if (character === "(" || character === "[") {
-			depth += 1;
-			compound += character;
-		} else if (character === ")" || character === "]") {
-			depth -= 1;
-			compound += character;
-		} else if (depth > 0) {
-			compound += character;
-		} else if (character === ",") {
-			finish();
-			complexes.push([]);
-		} else if (character === ">" || character === "+" || character === "~") {
-			finish();
-			combinator = character;
-		} else if (/\s/u.test(character)) {
-			finish();
-
-			if (combinator === "" && complexes.at(-1)!.length > 0) {
-				combinator = " ";
-			}
-		} else {
-			compound += character;
-		}
-	}
-
-	finish();
-
-	return complexes;
-}
-
-/** Whether `element` matches `compounds[index]` and what's before it, across shadow boundaries. */
-function matchesFrom(element: Element, compounds: { "combinator": string; "compound": string }[], index: number, scope: Scope): boolean {
-	const { compound, combinator } = compounds[index]!;
-
-	if (compound === ":scope" ? element !== scope : !element.matches(compound)) {
-		return false;
-	}
-
-	if (index === 0) {
-		return combinator === "" || combinator === " ";
-	}
-
-	switch (combinator) {
-		case ">": {
-			const parent = composedParent(element);
-
-			return parent !== null && matchesFrom(parent, compounds, index - 1, scope);
-		}
-		case "+": {
-			const sibling = element.previousElementSibling;
-
-			return sibling !== null && matchesFrom(sibling, compounds, index - 1, scope);
-		}
-		case "~": {
-			for (let sibling = element.previousElementSibling; sibling !== null; sibling = sibling.previousElementSibling) {
-				if (matchesFrom(sibling, compounds, index - 1, scope)) {
-					return true;
-				}
-			}
-
-			return false;
-		}
-		default: {
-			for (let parent = composedParent(element); parent !== null; parent = composedParent(parent)) {
-				if (matchesFrom(parent, compounds, index - 1, scope)) {
-					return true;
-				}
-			}
-
-			return false;
-		}
+		case "text":
+		case "label": return [`internal:${step.kind}=${quoted(step.text, step.exact)}`];
+		case "placeholder":
+		case "altText":
+		case "title": return [`internal:attr=[${ATTRIBUTES[step.kind]}=${quotedValue(step.text, step.exact)}]`];
+		case "testId": return [`internal:testid=[data-testid=${quotedValue(step.id, true)}]`];
+		case "nth": return [`nth=${String(step.index)}`];
+		case "or": return [`internal:or=${JSON.stringify(selectorOf(step.steps))}`];
+		case "filter": return [
+			...step.hasText === undefined ? [] : [`internal:has-text=${quoted(step.hasText)}`],
+			...step.hasNotText === undefined ? [] : [`internal:has-not-text=${quoted(step.hasNotText)}`],
+			...step.has === undefined ? [] : [`internal:has=${JSON.stringify(selectorOf(step.has))}`],
+			...step.hasNot === undefined ? [] : [`internal:has-not=${JSON.stringify(selectorOf(step.hasNot))}`],
+			...step.visible === undefined ? [] : [`visible=${String(step.visible)}`]
+		];
+		default: throw new Error("A frame can't be within a filter.");
 	}
 }
 
-/** What a CSS selector finds within `scope`, going into open shadow roots, as Playwright's does. */
-function byCss(scope: Scope, selector: string): Iterable<Element> {
-	const everything = within(scope);
+const selectorOf = (steps: Step[]): string => steps.flatMap(partsOf).join(" >> ");
 
-	// (no shadow root in reach: the browser's own, as nothing needs crossing)
-	if (!everything.some((element) => element.getRootNode() !== scope.ownerDocument && element.getRootNode() !== scope)) {
-		return scope.querySelectorAll(selector);
-	}
-
-	const complexes = splitSelector(selector);
-
-	return everything.filter((element) => complexes.some((compounds) => compounds.length > 0 && matchesFrom(element, compounds, compounds.length - 1, scope)));
-}
-
-/** What a text step finds: the elements whose text matches and none of whose child elements' does — the smallest that
- *  holds the text, as Playwright's getByText. */
-function byText(scope: Scope, text: TextMatch, exact: boolean | undefined): Element[] {
-	// (the scope itself too, as Playwright's: `locator("h2").getByText(…)` can find the h2)
-	return [...scope.nodeType === 1 ? [scope as Element] : [], ...within(scope)].filter((element) => !NOT_TEXT.has(element.tagName) && element.closest("head") === null && matches(elementText(element), text, exact) && ![...element.children, ...element.shadowRoot?.children ?? []].some((child) => matches(elementText(child), text, exact)));
-}
-
-function stepFrom(scopes: Scope[], step: Step): Element[] {
-	const found = new Set<Element>();
-	const add = (elements: Iterable<Element>): void => {
-		for (const each of elements) {
-			found.add(each);
-		}
-	};
-
-	for (const scope of scopes) {
-		switch (step.kind) {
-			case "css": add(byCss(scope, step.selector)); break;
-			case "role": add(within(scope).filter((element) => roleMatches(element, step))); break;
-			case "text": add(byText(scope, step.text, step.exact)); break;
-			case "label": add(within(scope).filter((element) => labelTexts(element).some((text) => matches(text, step.text, step.exact)))); break;
-			case "placeholder": add(within(scope).filter((element) => element.hasAttribute("placeholder") && matches(element.getAttribute("placeholder") ?? "", step.text, step.exact))); break;
-			case "altText": add(within(scope).filter((element) => element.hasAttribute("alt") && matches(element.getAttribute("alt") ?? "", step.text, step.exact))); break;
-			case "title": add(within(scope).filter((element) => element.hasAttribute("title") && matches(element.getAttribute("title") ?? "", step.text, step.exact))); break;
-			case "testId": add(within(scope).filter((element) => element.hasAttribute("data-testid") && matches(element.getAttribute("data-testid") ?? "", step.id, true))); break;
-			default: break;
-		}
-	}
-
-	return inOrder(found);
-}
-
-// In document order, as a selector's matches are, whichever scope found them; what's across a shadow boundary has no order
-// to compare, and stays in the order found.
-function inOrder(found: Set<Element>): Element[] {
-	return [...found].sort((one, other) => {
-		const position = one === other ? 1 : one.compareDocumentPosition(other);
-
-		return position & 1 ? 0 : position & 4 ? -1 : 1;
-	});
-}
-
-/** The elements `steps` find from `scopes`, in document order: each step within what the one before found. */
-function resolveFrom(scopes: Scope[], steps: Step[]): Element[] {
-	let from = scopes;
-	let current: Element[] | undefined;
-
-	for (const step of steps) {
-		if (step.kind === "frame") {
-			// (what isn't an iframe, or isn't loaded, or is another origin's has no document here: nothing to find in it, yet)
-			from = (current ?? []).flatMap((element) => (element as HTMLIFrameElement).contentDocument ?? []);
-
-			for (const each of from) {
-				keepFocus(each as Document);
-			}
-			current = undefined;
-		} else if (step.kind === "nth") {
-			const list = current ?? [];
-			const at = step.index < 0 ? list.length + step.index : step.index;
-
-			current = at >= 0 && at < list.length ? [list[at]] : [];
-		} else if (step.kind === "or") {
-			current = inOrder(new Set([...current ?? [], ...resolveFrom(scopes, step.steps)]));
-		} else if (step.kind === "filter") {
-			current = (current ?? []).filter((element) => (step.hasText === undefined || matches(elementText(element), step.hasText))
-				&& (step.hasNotText === undefined || !matches(elementText(element), step.hasNotText))
-				&& (step.has === undefined || resolveFrom([element], step.has).length > 0)
-				&& (step.hasNot === undefined || resolveFrom([element], step.hasNot).length === 0)
-				&& (step.visible === undefined || isVisible(element) === step.visible));
-		} else {
-			current = stepFrom(current ?? from, step);
-		}
-	}
-
-	return current ?? [];
-}
-
-/** The elements `steps` find in `document` (a filter's `has` finds them inside the element it filters). */
 export function resolve(document: Document, steps: Step[]): Element[] {
-	return resolveFrom([document], steps);
+	const frame = steps.findLastIndex((step) => step.kind === "frame");
+	const inside = steps.slice(frame + 1);
+	const roots = frame === -1 ? [document] : resolve(document, steps.slice(0, frame)).map((each) => (each as HTMLIFrameElement).contentDocument).filter((each) => each !== null);
+
+	return inside.length === 0 ? roots.map((root) => root.documentElement) : roots.flatMap((root) => {
+		const script = injected(root);
+
+		return script.querySelectorAll(script.parseSelector(selectorOf(inside)), root);
+	});
 }
 
-// ── acting ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** An element as an error names it: its tag, id and classes, and the start of its text. */
-function describe(element: Element): string {
-	const id = element.id === "" ? "" : `#${element.id}`;
-	const classes = [...element.classList].slice(0, 2).map((each) => "." + each).join("");
-	const text = normalized(elementText(element)).slice(0, 40);
-
-	return `<${element.tagName.toLowerCase()}${id}${classes}>${text === "" ? "" : ` "${text}"`}`;
-}
+const describe = (element: Element): string => injected(element.ownerDocument).previewNode(element);
 
 /** Why `element` can't take a pointer action now, or undefined when it can: it isn't visible, it's disabled, or
  *  something else is on top of its middle. Scrolled into view first. */
@@ -911,18 +201,22 @@ function notActionable(element: Element, needsEnabled: boolean): string | undefi
 		return `${describe(element)} is outside of the viewport`;
 	}
 
-	const hitAtMiddle = (): Element | null => hitAt(element);
-	// (nor is it covered by its own host: a slot's content, or a button in a shadow root, hits what holds it)
-	const covered = (hit: Element | null): hit is Element => hit !== null && !isIn(hit, element) && !isHostOf(hit, element);
+	const coveredBy = (): string | undefined => {
+		const box = element.getBoundingClientRect();
+		const script = injected(element.ownerDocument);
+		const hit = script.expectHitTarget({ "x": box.left + box.width / 2, "y": box.top + box.height / 2 }, script.retarget(element, "button-link") as Element);
 
-	if (covered(hitAtMiddle())) {
+		return hit === "done" ? undefined : hit.hitTargetDescription;
+	};
+
+	if (coveredBy() !== undefined) {
 		// (scrolled out of a scrolling box, in view of the window: scrolled to, as Playwright does when a click is blocked)
 		element.scrollIntoView({ "block": "center", "inline": "center" });
 
-		const hit = hitAtMiddle();
+		const cover = coveredBy();
 
-		if (covered(hit)) {
-			return `${describe(hit)} is on top of ${describe(element)}`;
+		if (cover !== undefined) {
+			return `${cover} is on top of ${describe(element)}`;
 		}
 	}
 
@@ -932,9 +226,12 @@ function notActionable(element: Element, needsEnabled: boolean): string | undefi
 /** What's at `element`'s middle, as a pointer there hits it: into shadow roots, for what's really there. */
 function hitAt(element: Element): Element | null {
 	const box = element.getBoundingClientRect();
-	const x = box.left + box.width / 2;
-	const y = box.top + box.height / 2;
-	let hit = element.ownerDocument.elementFromPoint(x, y);
+
+	return hitAtPoint(element.ownerDocument, box.left + box.width / 2, box.top + box.height / 2);
+}
+
+function hitAtPoint(document: Document, x: number, y: number): Element | null {
+	let hit = document.elementFromPoint(x, y);
 
 	// (the browser answers with the host: on into its shadow root, for what's really there)
 	for (let inside = hit?.shadowRoot?.elementFromPoint(x, y); inside !== null && inside !== undefined && inside !== hit; inside = hit?.shadowRoot?.elementFromPoint(x, y)) {
@@ -998,6 +295,184 @@ function pointer(element: Element, types: string[], detail = 1): void {
 	}
 }
 
+export type MouseButton = "left" | "middle" | "right";
+/** What a mouse does at a point: the button it's about, which are held, and which click of a run of them it is. */
+export interface MouseMove { "type": "move" | "down" | "up" | "wheel"; "x": number; "y": number; "button"?: MouseButton; "held"?: MouseButton[]; "count"?: number; "deltaX"?: number; "deltaY"?: number }
+
+const BUTTONS: Record<MouseButton, { "button": number; "mask": number }> = { "left": { "button": 0, "mask": 1 }, "middle": { "button": 1, "mask": 4 }, "right": { "button": 2, "mask": 2 } };
+// (Windows opens a context menu as the button is let go, others as it goes down)
+const menuOnUp = (): boolean => /Win/u.test(globalThis.navigator?.platform ?? "");
+
+// Where each document's mouse is, and what it went down on.
+const mice = new WeakMap<Document, { "over": Element | null; "pressed": Element | null }>();
+
+function lineOf(element: Element | null): Element[] {
+	const line: Element[] = [];
+
+	for (let at = element; at !== null; at = composedParent(at)) {
+		line.push(at);
+	}
+
+	return line;
+}
+
+const frameIn = (element: Element | null): Document | null => (element?.tagName === "IFRAME" ? (element as HTMLIFrameElement).contentDocument : null);
+
+// A point of `frame`'s page as its own document has it.
+function pointIn(frame: Element, x: number, y: number): { "x": number; "y": number } {
+	const box = frame.getBoundingClientRect();
+	const style = windowOf(frame).getComputedStyle(frame);
+
+	return { "x": x - box.left - frame.clientLeft - Number.parseFloat(style.paddingLeft), "y": y - box.top - frame.clientTop - Number.parseFloat(style.paddingTop) };
+}
+
+type Send = (to: EventTarget, name: string, more?: MouseEventInit) => boolean;
+
+// What sends `document`'s elements a mouse's events as `move` has it, a pointer's too.
+function sender(document: Document, { type, x, y, "button": named = "left", held = [] }: MouseMove): Send {
+	const view = document.defaultView as Window & typeof globalThis;
+	const button = type === "move" ? 0 : BUTTONS[named].button;
+	const buttons = held.reduce((mask, each) => mask | BUTTONS[each].mask, 0);
+
+	return (to, name, more = {}) => {
+		const init = { "bubbles": true, "cancelable": true, "composed": true, "clientX": x, "clientY": y, "button": button, "buttons": buttons, "view": view, ...more };
+
+		return to.dispatchEvent(name.startsWith("pointer")
+			? new view.PointerEvent(name, { ...init, "button": name === "pointerdown" || name === "pointerup" ? button : -1, "detail": 0, "pointerId": 1, "pointerType": "mouse", "isPrimary": true })
+			: new view.MouseEvent(name, init));
+	};
+}
+
+// The mouse gone from what it was over in `document` to `target`, or out of the document.
+function mouseOver(document: Document, target: Element | null, move: MouseMove): void {
+	const at = mice.get(document) ?? { "over": null, "pressed": null };
+	// (a page written over keeps its document, not what the mouse was over)
+	const from = at.over?.isConnected === true ? at.over : null;
+
+	mice.set(document, at);
+	at.over = target;
+
+	if (from === target) {
+		return;
+	}
+
+	const send = sender(document, move);
+	const inside = frameIn(from);
+	const left = from === null ? [] : [...lineOf(from), document];
+	const entered = target === null ? [] : [...lineOf(target), document];
+
+	if (inside !== null) {
+		mouseOver(inside, null, { ...move, ...pointIn(from as Element, move.x, move.y) });
+	}
+
+	for (const kind of ["pointer", "mouse"]) {
+		if (from !== null) {
+			send(from, `${kind}out`, { "relatedTarget": target });
+		}
+
+		for (const each of left.filter((element) => !entered.includes(element))) {
+			send(each, `${kind}leave`, { "bubbles": false, "cancelable": false, "relatedTarget": target });
+		}
+
+		if (target !== null) {
+			send(target, `${kind}over`, { "relatedTarget": from });
+		}
+
+		for (const each of entered.filter((element) => !left.includes(element)).reverse()) {
+			send(each, `${kind}enter`, { "bubbles": false, "cancelable": false, "relatedTarget": from });
+		}
+	}
+}
+
+// What a wheel turned over `element` scrolls: the nearest thing around it that can go that way.
+function scrolledFrom(element: Element, deltaX: number, deltaY: number): Element | null {
+	const view = windowOf(element);
+	const goes = (at: number, delta: number, most: number): boolean => (delta < 0 ? at > 0 : delta > 0 && at < most - 1);
+	const root = element.ownerDocument.scrollingElement;
+
+	return lineOf(element).find((each) => {
+		const { overflowX, overflowY } = view.getComputedStyle(each);
+		const free = (overflow: string): boolean => each === root || overflow === "auto" || overflow === "scroll";
+
+		return (free(overflowY) && goes(each.scrollTop, deltaY, each.scrollHeight - each.clientHeight)) || (free(overflowX) && goes(each.scrollLeft, deltaX, each.scrollWidth - each.clientWidth));
+	}) ?? null;
+}
+
+// The mouse moved to a point, a button of its put down or let go there, or its wheel turned, with the events a real one
+// sends what's under it, into the frame that's there.
+function mouse(document: Document, move: MouseMove): Outcome {
+	const { type, x, y, "button": named = "left", count = 1, deltaX = 0, deltaY = 0 } = move;
+	const view = document.defaultView as Window & typeof globalThis;
+	const target = hitAtPoint(document, x, y) ?? document.documentElement;
+	const send = sender(document, move);
+
+	if (type === "move") {
+		mouseOver(document, target, move);
+	}
+
+	if (target.tagName === "IFRAME") {
+		const inside = frameIn(target);
+
+		return inside === null ? { "error": "The mouse can't go into a frame from another site." } : mouse(inside, { ...move, ...pointIn(target, x, y) });
+	}
+
+	const at = mice.get(document) ?? { "over": null, "pressed": null };
+
+	mice.set(document, at);
+
+	if (type === "move") {
+		send(target, "pointermove");
+		send(target, "mousemove");
+	} else if (type === "wheel") {
+		const event = new view.WheelEvent("wheel", { "bubbles": true, "cancelable": true, "composed": true, "clientX": x, "clientY": y, "view": view, "deltaX": deltaX, "deltaY": deltaY });
+
+		if (target.dispatchEvent(event)) {
+			scrolledFrom(target, deltaX, deltaY)?.scrollBy({ "left": deltaX, "top": deltaY, "behavior": "instant" });
+		}
+	} else if (type === "down") {
+		at.pressed = target;
+		send(target, "pointerdown");
+
+		if (send(target, "mousedown", { "detail": count })) {
+			const takes = target.closest(FOCUSABLE) as HTMLElement | null;
+
+			// (what can't take the focus loses it for what had it)
+			if (takes === null) {
+				(document.activeElement as HTMLElement | null)?.blur();
+			} else {
+				takes.focus();
+			}
+		}
+
+		if (named === "right" && !menuOnUp()) {
+			send(target, "contextmenu");
+		}
+	} else {
+		send(target, "pointerup");
+		send(target, "mouseup", { "detail": count });
+
+		// (a click is on what holds both where it went down and where it was let go)
+		const pressed = lineOf(at.pressed);
+		const clicked = lineOf(target).find((element) => pressed.includes(element));
+
+		at.pressed = null;
+
+		if (clicked !== undefined) {
+			send(clicked, named === "left" ? "click" : "auxclick", { "detail": count });
+
+			if (named === "left" && count === 2) {
+				send(clicked, "dblclick", { "detail": count });
+			}
+		}
+
+		if (named === "right" && menuOnUp()) {
+			send(target, "contextmenu");
+		}
+	}
+
+	return { "done": true };
+}
+
 /** Set a form control's value as typing would, so a framework watching the element sees it: through its prototype's
  *  setter (React tracks the instance's), then input and change. */
 function setValue(element: HTMLInputElement | HTMLTextAreaElement, value: string): void {
@@ -1009,6 +484,19 @@ function setValue(element: HTMLInputElement | HTMLTextAreaElement, value: string
 	element.dispatchEvent(new view.Event("change", { "bubbles": true }));
 }
 
+// Text typed over what's selected in a field.
+function insertText(field: HTMLInputElement | HTMLTextAreaElement, text: string): void {
+	const start = field.selectionStart ?? field.value.length;
+	const end = field.selectionEnd ?? field.value.length;
+
+	setValue(field, field.value.slice(0, start) + text + field.value.slice(end));
+
+	// (an email or number field has no selection to set: it goes on from the end of its value)
+	if (field.selectionStart !== null) {
+		field.setSelectionRange(start + text.length, start + text.length);
+	}
+}
+
 /** A key as Playwright names it (`Enter`, `a`, `Control+a`, `Shift+Tab`): the key, and its modifiers. */
 /** What's used of an EditContext (not in TypeScript's DOM yet). */
 interface TextContext extends EventTarget { "selectionStart": number; "selectionEnd": number; "updateText": (start: number, end: number, text: string) => void; "updateSelection": (start: number, end: number) => void }
@@ -1018,7 +506,8 @@ const onMac = (): boolean => /Mac/u.test(globalThis.navigator?.platform ?? "");
 
 function parseKey(combo: string): { "key": string; "ctrlKey": boolean; "shiftKey": boolean; "altKey": boolean; "metaKey": boolean } {
 	const parts = combo === "+" ? ["+"] : combo.split("+");
-	const key = parts.at(-1) ?? "";
+	const last = parts.at(-1) ?? "";
+	const key = last === "Space" ? " " : last;
 	const has = (name: string): boolean => parts.slice(0, -1).includes(name);
 
 	return { "key": key, "ctrlKey": has("Control") || (has("ControlOrMeta") && !onMac()), "shiftKey": has("Shift"), "altKey": has("Alt"), "metaKey": has("Meta") || (has("ControlOrMeta") && onMac()) };
@@ -1046,6 +535,9 @@ function keyCodes(key: string): { "code": string; "keyCode": number } {
 	return pair === undefined ? { "code": `Key${key.toUpperCase()}`, "keyCode": key.toUpperCase().codePointAt(0)! } : { "code": pair[1], "keyCode": pair[2] };
 }
 
+// The inputs a key doesn't type into.
+const CLICKED = new Set(["button", "checkbox", "color", "file", "image", "radio", "range", "reset", "submit"]);
+
 /** Press one key on `element` (focused): keydown, the key's effect unless prevented — a character typed, Backspace,
  *  Enter submitting a field's form or breaking a textarea's line, select-all — then keyup. */
 function pressKey(element: Element, combo: string): void {
@@ -1055,7 +547,7 @@ function pressKey(element: Element, combo: string): void {
 	// (and the legacy codes a real key sends, which plenty still read: xterm, Monaco)
 	const { code, keyCode } = keyCodes(parsed.key);
 	const init = { ...parsed, "bubbles": true, "cancelable": true, "composed": true, "code": code, "keyCode": keyCode, "which": keyCode, "view": view };
-	const field = element.tagName === "INPUT" || element.tagName === "TEXTAREA" ? element as HTMLInputElement | HTMLTextAreaElement : undefined;
+	const field = element.tagName === "TEXTAREA" || (element.tagName === "INPUT" && !CLICKED.has((element as HTMLInputElement).type)) ? element as HTMLInputElement | HTMLTextAreaElement : undefined;
 	const proceed = element.dispatchEvent(new view.KeyboardEvent("keydown", init));
 	const modified = parsed.ctrlKey || parsed.metaKey || parsed.altKey;
 	// An EditContext's element (Monaco's) takes its text from the browser, not from key events: what the browser does for a
@@ -1088,8 +580,7 @@ function pressKey(element: Element, combo: string): void {
 
 		if (parsed.key.length === 1 && !modified) {
 			if (element.dispatchEvent(new view.KeyboardEvent("keypress", { ...init, "keyCode": parsed.key.codePointAt(0)!, "charCode": parsed.key.codePointAt(0)!, "which": parsed.key.codePointAt(0)! }))) {
-				setValue(field, field.value.slice(0, start) + parsed.key + field.value.slice(end));
-				select(start + 1);
+				insertText(field, parsed.key);
 			}
 		} else if (parsed.key === "Backspace") {
 			const from = start === end ? Math.max(0, start - 1) : start;
@@ -1109,32 +600,43 @@ function pressKey(element: Element, combo: string): void {
 		(element as HTMLElement).click();
 	}
 
-	element.dispatchEvent(new view.KeyboardEvent("keyup", init));
+	// (a button is clicked as Space is let go)
+	if (element.dispatchEvent(new view.KeyboardEvent("keyup", init)) && proceed && parsed.key === " " && (element.tagName === "BUTTON" || (element.tagName === "INPUT" && CLICKED.has((element as HTMLInputElement).type)))) {
+		(element as HTMLElement).click();
+	}
 }
 
-/** Choose a select's options by value or label (or index): the ones chosen, by value. */
-function selectOptions(select: HTMLSelectElement, wanted: unknown[]): string[] | string {
-	const options = [...select.options];
-	const chosen = wanted.map((want) => options.find((option, index) => (typeof want === "string" ? option.value === want || normalized(option.label) === normalized(want) : typeof want === "object" && want !== null && (("value" in want && option.value === want.value) || ("label" in want && option.label === want.label) || ("index" in want && index === want.index)))));
+// The keys held for `combo`, each with what a real one sends.
+const HELD = [["ctrlKey", "Control", 17], ["shiftKey", "Shift", 16], ["altKey", "Alt", 18], ["metaKey", "Meta", 91]] as const;
 
-	if (chosen.some((option) => option === undefined)) {
-		return `no option ${JSON.stringify(wanted[chosen.indexOf(undefined)])} in ${describe(select)}`;
+// One key, its modifiers put down before it and let go after, as a keyboard sends them.
+function press(element: Element, combo: string): void {
+	const view = windowOf(element);
+	const parsed = parseKey(combo === "\n" || combo === "\r" ? "Enter" : combo);
+	const held = HELD.filter(([flag]) => parsed[flag]);
+	const send = (type: string, [, key, keyCode]: typeof HELD[number], down: readonly (typeof HELD[number])[]): void => {
+		const to = innermost(element.ownerDocument.activeElement) ?? element;
+
+		to.dispatchEvent(new view.KeyboardEvent(type, { "bubbles": true, "cancelable": true, "composed": true, "view": view, "key": key, "code": `${key}Left`, "keyCode": keyCode, "which": keyCode, "location": 1, ...Object.fromEntries(down.map(([flag]) => [flag, true])) }));
+	};
+
+	for (const [index, each] of held.entries()) {
+		send("keydown", each, held.slice(0, index + 1));
 	}
 
-	if (!select.multiple && chosen.length > 1) {
-		return `${describe(select)} takes one option, not ${String(chosen.length)}`;
+	pressKey(element, combo);
+
+	for (const [index, each] of [...held.entries()].reverse()) {
+		send("keyup", each, held.slice(0, index));
 	}
+}
 
-	for (const option of options) {
-		option.selected = chosen.includes(option);
-	}
+// What has the focus, into the frame it's in.
+function focused(document: Document): Element {
+	const active = innermost(document.activeElement);
+	const inside = active?.tagName === "IFRAME" ? (active as HTMLIFrameElement).contentDocument : null;
 
-	const view = windowOf(select);
-
-	select.dispatchEvent(new view.Event("input", { "bubbles": true, "composed": true }));
-	select.dispatchEvent(new view.Event("change", { "bubbles": true }));
-
-	return chosen.map((option) => (option as HTMLOptionElement).value);
+	return inside === null ? active ?? document.body : focused(inside);
 }
 
 const POINTER_ACTIONS = new Set<Action>(["click", "dblclick", "hover", "check", "uncheck"]);
@@ -1290,6 +792,30 @@ function innermost(element: Element | null): Element | null {
 export function run(document: Document, op: Op): Outcome {
 	keepFocus(document);
 
+	if (op.action === "mouse") {
+		return mouse(document, op.args?.[0] as MouseMove);
+	}
+
+	if (op.action === "keyboard") {
+		const [call, text] = op.args as [string, string];
+
+		if (call === "insertText") {
+			const element = focused(document);
+
+			if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") {
+				insertText(element as HTMLInputElement, text);
+			} else {
+				element.ownerDocument.execCommand("insertText", false, text);
+			}
+		} else {
+			for (const key of call === "press" ? [text] : [...text]) {
+				press(focused(document), key);
+			}
+		}
+
+		return { "done": true };
+	}
+
 	const found = resolve(document, op.steps);
 	const args = op.args ?? [];
 
@@ -1311,7 +837,9 @@ export function run(document: Document, op: Op): Outcome {
 
 	// (one element for everything else — Playwright's strictness; `isVisible` and its kin answer for none too)
 	if (found.length > 1) {
-		return { "error": `strict mode violation: it resolved to ${String(found.length)} elements: ${found.slice(0, 5).map(describe).join(", ")}${found.length > 5 ? ", …" : ""}` };
+		const script = injected(found[0].ownerDocument);
+
+		return { "error": script.strictModeViolationError(script.parseSelector(selectorOf(op.steps.slice(op.steps.findLastIndex((step) => step.kind === "frame") + 1))), found).message };
 	}
 
 	const element = found[0];
@@ -1334,7 +862,7 @@ export function run(document: Document, op: Op): Outcome {
 		case "textContent": return { "done": true, "value": element.textContent };
 		case "innerText": return { "done": true, "value": (element as HTMLElement).innerText };
 		case "innerHTML": return { "done": true, "value": element.innerHTML };
-		case "ariaSnapshot": return { "done": true, "value": outlineOf(element) };
+		case "ariaSnapshot": return { "done": true, "value": injected(element.ownerDocument).ariaSnapshot(element, { "mode": "default" }) };
 		case "getAttribute": return { "done": true, "value": element.getAttribute(String(args[0])) };
 		// (a property's computed value, as toHaveCSS reads it: a custom property's too)
 		case "css": return { "done": true, "value": windowOf(element).getComputedStyle(element).getPropertyValue(String(args[0])).trim() };
@@ -1407,9 +935,7 @@ export function run(document: Document, op: Op): Outcome {
 		case "blur": (element as HTMLElement).blur(); return { "done": true };
 		case "scrollIntoViewIfNeeded": element.scrollIntoView({ "block": "center", "inline": "center" }); return { "done": true };
 		case "dispatchEvent": {
-			const view = windowOf(element);
-
-			element.dispatchEvent(new view.Event(String(args[0]), { "bubbles": true, "cancelable": true, "composed": true, ...args[1] as object }));
+			injected(element.ownerDocument).dispatchEvent(element, String(args[0]), args[1] as object ?? {});
 
 			return { "done": true };
 		}
@@ -1417,23 +943,22 @@ export function run(document: Document, op: Op): Outcome {
 		case "clear": {
 			const value = op.action === "clear" ? "" : String(args[0]);
 
-			if (element.tagName === "INPUT" && !TEXT_INPUTS.has((element as HTMLInputElement).type)) {
-				return { "error": `${describe(element)} (type ${(element as HTMLInputElement).type}) can't be filled` };
-			}
-
 			if (op.force !== true && (!isVisible(element) || !isEditable(element))) {
 				return { "done": false, "why": `${describe(element)} isn't ${isVisible(element) ? "editable" : "visible"}` };
 			}
 
-			(element as HTMLElement).focus();
+			const script = injected(element.ownerDocument);
 
-			if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") {
-				setValue(element as HTMLInputElement, value);
-			} else if ((element as HTMLElement).isContentEditable) {
-				element.textContent = value;
-				element.dispatchEvent(new (windowOf(element).InputEvent)("input", { "bubbles": true, "composed": true, "inputType": "insertText", "data": value }));
-			} else {
-				return { "error": `${describe(element)} isn't an <input>, <textarea> or content-editable` };
+			// (what's typed into, Playwright's script selects the text of, for the keyboard to type over)
+			if (script.fill(element, value) === "needsinput") {
+				const field = script.retarget(element, "follow-label") as HTMLElement;
+
+				if (field.tagName === "INPUT" || field.tagName === "TEXTAREA") {
+					setValue(field as HTMLInputElement, value);
+				} else {
+					field.textContent = value;
+					field.dispatchEvent(new (windowOf(field).InputEvent)("input", { "bubbles": true, "composed": true, "inputType": "insertText", "data": value }));
+				}
 			}
 
 			return { "done": true };
@@ -1443,23 +968,19 @@ export function run(document: Document, op: Op): Outcome {
 			(element as HTMLElement).focus();
 
 			for (const key of op.action === "press" ? [String(args[0])] : [...String(args[0])]) {
-				pressKey(element, key);
+				press(element, key);
 			}
 
 			return { "done": true };
 		}
 		case "selectOption": {
-			if (element.tagName !== "SELECT") {
-				return { "error": `${describe(element)} isn't a <select>` };
-			}
-
 			if (op.force !== true && (!isVisible(element) || isDisabled(element))) {
 				return { "done": false, "why": `${describe(element)} isn't ${isVisible(element) ? "enabled" : "visible"}` };
 			}
 
-			const chosen = selectOptions(element as HTMLSelectElement, Array.isArray(args[0]) ? args[0] : [args[0]]);
+			const chosen = injected(element.ownerDocument).selectOptions(element, [args[0]].flat().map((option) => (typeof option === "string" ? { "valueOrLabel": option } : option)));
 
-			return typeof chosen === "string" ? { "done": false, "why": chosen } : { "done": true, "value": chosen };
+			return typeof chosen === "string" ? { "done": false, "why": `${describe(element)} ${chosen === "error:optionnotenabled" ? "has that option disabled" : `has no option ${JSON.stringify(args[0])}`}` } : { "done": true, "value": chosen };
 		}
 		default: return { "error": `no action ${op.action}` };
 	}

@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./engine": "./src/engine.ts",
+    "./page-script": "./src/page-script.ts",
     "./route": "./src/route.ts",
     "./playwright": "./src/playwright.ts",
     "./playwright-test": "./src/playwright-test.ts"

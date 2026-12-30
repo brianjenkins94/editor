@@ -950,6 +950,14 @@ export const channels: ChannelSpec[] = [
 		"description": "What instrumented code ran, asked of every realm it runs in: a preview's page too, which is kept off the hub."
 	},
 	{
+		"a": "*",
+		"b": "channel:editor.coverage.values",
+		"protocol": "a page's values (shared/values-realm.ts)",
+		"transport": "BroadcastChannel",
+		"reason": "bulk data",
+		"description": "What a preview's page tells of the values its code made, heard only by who shows them. Apart from editor.coverage, where every realm would be given a copy: one page can tell 1.7 MB a second."
+	},
+	{
 		"a": "run",
 		"b": "channel:editor.sockets.*",
 		"protocol": "a page's sockets to a run's server (shared/socket-gate.ts)",

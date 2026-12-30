@@ -5,7 +5,8 @@ export function valuesRealm({ realm, shown }) {
 	const KEPT_CALLS = 10;
 	const KEPT_VALUES = 20;
 	const TOLD_EVERY_MS = 250;
-	const channel = new BroadcastChannel("editor.coverage");
+	// (not the channel every realm listens to for its coverage: each would be given a copy of all this)
+	const channel = new BroadcastChannel("editor.coverage.values");
 	const changed = new Set<any>();
 	let telling;
 	let round = 0;

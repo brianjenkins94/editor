@@ -8,6 +8,7 @@ export interface RealmAnswer { "realm": string; "ran"?: Record<string, [number, 
 export interface Took { "file": string; "version"?: string; "line": number; "character": number; "ms": number }
 
 export const CHANNEL = "editor.coverage";
+const VALUES = "editor.coverage.values";
 
 // (how long a question to whoever's there is heard, and how long named realms have to answer: they end it sooner)
 const LISTEN_MS = 1000;
@@ -246,7 +247,7 @@ export interface PageValues { "file": string; "version": string; "calls": LiveCa
 
 // Each module's values, as a realm whose name starts with `tag` tells them.
 export function onValues(tag: string, listener: (values: PageValues) => void): () => void {
-	const channel = new BroadcastChannel(CHANNEL);
+	const channel = new BroadcastChannel(VALUES);
 
 	channel.addEventListener("message", function(event: MessageEvent<PageValues & { "answer": "values"; "realm": string }>) {
 		const { answer, realm, ...values } = event.data;

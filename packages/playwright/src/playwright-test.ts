@@ -5,12 +5,12 @@
  * debug worker (`__editorPlaywright`): they run in the worker, not stepped, and each op runs on the preview's page in
  * the shell (`playwright.run`).
  *
- * What's here: `test` (its `page`, `request` — the page's, a test's own HTTP requests, made by the shell — and
+ * What's here: `test` (its `page`, `context` — whose `newPage` is another page, in a window of its own — `request` — the page's, a test's own HTTP requests, made by the shell — and
  * `browserName` fixtures, and its info), `.skip` (declared, or called in a test), `.fixme`, `.only`, `.describe` (`.skip`,
  * `.only`, `.serial`, `.parallel`, `.configure`), `beforeEach`, `afterEach`, `beforeAll`, `afterAll`, `step`, `info`;
  * `expect`; `test.setTimeout`, in a test for it (its hooks included, counted from its first) or outside one for the tests
  * after, as Playwright's, on the run's clock (node-test.ts). Not here: `test.extend` (fixtures of your own), `test.use`'s
- * options (accepted, unused), other browsers, contexts, and a default timeout: a test that never settles, with none set,
+ * options (accepted, unused), other browsers, contexts of a test's own making, and a default timeout: a test that never settles, with none set,
  * ends with the run.
  */
 import nodeTest from "node:test";
@@ -50,10 +50,39 @@ function fixturesOf(context) {
 
 		const page = host.page({ "baseURL": asked.baseURL });
 
-		known = { "page": page, "request": page.request, "browserName": "chromium" };
+		const pages = [page];
+
+		known = {
+			"page": page,
+			"context": {
+				"newPage": async () => {
+					pages.push(host.page({ "baseURL": asked.baseURL }));
+
+					return pages.at(-1);
+				},
+				"pages": () => [...pages]
+			},
+			"request": page.request,
+			"browserName": "chromium"
+		};
 		fixtures.set(context, known);
 		// (its window, done with as the test ends; a failed test's left open, to look at)
-		context.after?.(async () => host.release(known.page, context.passed === false));
+		context.after?.(async () => {
+			let failure;
+
+			// (only the last window left stays open: its own page's, or the first it opened)
+			for (const each of pages.toReversed()) {
+				try {
+					await host.release(each, context.passed === false);
+				} catch (error) {
+					failure ??= error;
+				}
+			}
+
+			if (failure !== undefined) {
+				throw failure;
+			}
+		});
 	}
 
 	return known;
@@ -112,6 +141,11 @@ function declared(title, details?, body?) {
 	return [title, wrapped(typeof details === "function" ? details : body)];
 }
 
+// (said, rather than a test that asks for one passing without it)
+function notYet(what) {
+	throw new Error(`Not yet implemented: ${what}.`);
+}
+
 /** Skipped where it stops: in a test, Playwright's `test.skip()` (or `skip(condition, reason)`) ends it, skipped. */
 class Skipped extends Error {}
 
@@ -140,8 +174,17 @@ test.skip = (title, details, body) => {
 	return skip(title, details);
 };
 test.fixme = test.skip;
-test.only = test;
-test.slow = () => undefined;
+test.only = () => notYet("test.only");
+
+// Three times as long to finish in, as Playwright's.
+test.slow = (condition = true) => {
+	const clock = running ? clocks.get(current) : undefined;
+
+	if (condition && clock?.timeout > 0) {
+		clock.timeout *= 3;
+		clock.arm();
+	}
+};
 
 test.setTimeout = (ms) => {
 	const clock = running ? clocks.get(current) : undefined;
@@ -154,11 +197,11 @@ test.setTimeout = (ms) => {
 	}
 };
 
-test.use = () => undefined;
+test.use = () => notYet("test.use");
 test.info = () => infoOf(current ?? {});
 test.step = async (title, body) => body();
 test.extend = () => {
-	throw new Error("test.extend isn't here: the editor's @playwright/test has its page, request and browserName fixtures only");
+	throw new Error("test.extend isn't here: the editor's @playwright/test has its page, context, request and browserName fixtures only");
 };
 
 function describe(title, body) {
@@ -178,10 +221,10 @@ function describe(title, body) {
 }
 
 describe.skip = (title, body) => nodeTest.describe.skip(title, body);
-describe.only = describe;
-describe.serial = describe;
+describe.only = () => notYet("test.describe.only");
+describe.serial = () => notYet("test.describe.serial");
 describe.parallel = describe;
-describe.configure = () => undefined;
+describe.configure = () => notYet("test.describe.configure");
 test.describe = describe;
 
 test.beforeEach = (title, body?) => nodeTest.beforeEach(declared(title, body).at(-1));

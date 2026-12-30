@@ -20,6 +20,13 @@ declare module "editor:eslint-made-by" {
 	export default madeBy;
 }
 
+// Playwright's own page script, from the installed playwright-core (build/playwright.ts).
+declare module "editor:playwright-page-script" {
+	const script: string;
+
+	export default script;
+}
+
 // What a BABLR parse depends on, hashed (build/bablr.ts), so the parses its worker keeps are told apart by it.
 declare module "editor:bablr-version" {
 	const version: string;

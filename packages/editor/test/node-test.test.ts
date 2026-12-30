@@ -56,16 +56,18 @@ test("a test's timeout fails it as node's does when it hasn't settled in time; o
 	assert.match(printed, /ℹ pass 2\nℹ fail 1/u, printed);
 });
 
-test("@playwright/test's setTimeout fails a test that hasn't settled in time, set in it or before it; a test with none waits", async () => {
+test("@playwright/test's setTimeout fails a test that hasn't settled in time, set in it or before it, three times as long if it's slow; a test with none waits", async () => {
 	const { printed } = await ran([
 		"test(\"never settles\", async () => { test.setTimeout(30); await new Promise(() => {}); });",
 		"test(\"settles\", async () => { await new Promise((resolve) => { setTimeout(resolve, 60); }); });",
+		"test(\"is slow\", async () => { test.setTimeout(400); test.slow(); await new Promise((resolve) => { setTimeout(resolve, 600); }); });",
 		"test.setTimeout(40);",
 		"test(\"after a timeout set\", async () => { await new Promise(() => {}); });"
 	].join("\n"), { "playwright": true });
 
 	assert.match(printed, /✖ never settles\n\s+(?:\S.*)?Test timeout of 30ms exceeded\./u, printed);
 	assert.match(printed, /✔ settles/u, printed);
+	assert.match(printed, /✔ is slow/u, printed);
 	assert.match(printed, /✖ after a timeout set\n\s+(?:\S.*)?Test timeout of 40ms exceeded\./u, printed);
 });
 

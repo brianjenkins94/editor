@@ -3,15 +3,33 @@
  * each op runs on its document at once (engine.ts `run`), and a request is its window's fetch (request.ts).
  */
 import type { Driver } from "./locator";
-import { run } from "./engine";
+import { run, usePageScript } from "./engine";
 import { fetched, requestInit } from "./request";
 
 /** How long a navigation has to load: under what asks for it over the hub (editor-api's `playwright`), so it's this says why. */
 const GOTO_TIMEOUT_MS = 50_000;
 
-/** The page in `window` (a getter, when the frame's window changes as it navigates). */
-export function windowDriver(window: Window | (() => Window)): Driver {
+/** The page in `window` (a getter, when the frame's window changes as it navigates), driven with Playwright's page script
+ *  (page-script.ts's, which the editor's build hands over). */
+export function windowDriver(window: Window | (() => Window), script: string): Driver {
+	usePageScript(script);
+
 	const current = (): Window => (typeof window === "function" ? window() : window);
+	// Its document changing from `before`, and that one loaded. (Not `load`: a navigation replaces the window a listener is
+	// on, so one on it never hears.)
+	const loaded = async (before: Document, what: string): Promise<void> => {
+		const deadline = Date.now() + GOTO_TIMEOUT_MS;
+
+		while (current().document === before || current().document.readyState !== "complete") {
+			if (Date.now() > deadline) {
+				throw new Error(`${what} hadn't loaded after ${String(GOTO_TIMEOUT_MS)} ms`);
+			}
+
+			await new Promise((resolve) => {
+				setTimeout(resolve, 50);
+			});
+		}
+	};
 
 	return {
 		// (what a function run on an element promises is what it's answered with)
@@ -37,19 +55,13 @@ export function windowDriver(window: Window | (() => Window)): Driver {
 				return;
 			}
 
-			// Its document changing, and that one loaded. (Not `load`: a navigation replaces the window a listener is on, so
-			// one on it never hears.)
-			const deadline = Date.now() + GOTO_TIMEOUT_MS;
+			await loaded(before, `page.goto: ${to.href}`);
+		},
+		"reload": async () => {
+			const before = current().document;
 
-			while (current().document === before || current().document.readyState !== "complete") {
-				if (Date.now() > deadline) {
-					throw new Error(`page.goto: ${to.href} hadn't loaded after ${String(GOTO_TIMEOUT_MS)} ms`);
-				}
-
-				await new Promise((resolve) => {
-					setTimeout(resolve, 50);
-				});
-			}
+			current().location.reload();
+			await loaded(before, "page.reload: it");
 		},
 		"url": async () => current().location.href,
 		"title": async () => current().document.title,

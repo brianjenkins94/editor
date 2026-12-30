@@ -7,11 +7,12 @@ import * as fs from "@brianjenkins94/util/fs";
 import { launchChromium } from "@brianjenkins94/util/playwright/chromium";
 
 const { Page, expect, TimeoutError } = await import("../src");
+const { pageScript } = await import("../src/page-script");
 
 const FIXTURE = fs.readFileSync(new URL("fixture.html", import.meta.url));
 // The engine as a page script: its types stripped, its exports plain functions, then handed to the page.
 // WORKAROUND: tsx keeps a function's name by wrapping it in __name, which a function sent to the page by its text calls.
-const ENGINE = "var __name = (target) => target;\n" + stripTypeScriptTypes(fs.readFileSync(new URL("../src/engine.ts", import.meta.url))).replaceAll(/^export /gmu, "") + "\nwindow.__engine = { run, resolve, roleOf, nameOf };";
+const ENGINE = "var __name = (target) => target;\n" + stripTypeScriptTypes(fs.readFileSync(new URL("../src/engine.ts", import.meta.url))).replaceAll(/^export /gmu, "") + `\nusePageScript(${JSON.stringify(pageScript())});\nwindow.__engine = { run, resolve };`;
 
 let browser: Browser;
 let page: PlaywrightPage;
@@ -292,7 +293,7 @@ test("waiting: an action waits for its element; strictness and covering are said
 	await ours.getByRole("button", { "name": "Late button" }).click();
 	await expect(ours.getByRole("button", { "name": "Clicked" })).toBeVisible();
 
-	await assert.rejects(ours.getByRole("button", { "name": "Add to cart" }).click(), /strict mode violation: it resolved to 2 elements/u);
+	await assert.rejects(ours.getByRole("button", { "name": "Add to cart" }).click(), /strict mode violation: .* resolved to 2 elements/u);
 	await assert.rejects(ours.getByRole("button", { "name": "Under the cover" }).click({ "timeout": 300 }), (error) => error instanceof TimeoutError && error.message.includes("is on top of"));
 	await assert.rejects(ours.getByRole("button", { "name": "Nothing like it" }).click({ "timeout": 300 }), /no element matches/u);
 });
@@ -784,6 +785,149 @@ test("keys, as real ones send them: each key's code and legacy keyCode, punctuat
 
 	assert.equal(theirs.length, keys.length);
 	assert.deepEqual(mine, theirs);
+});
+
+test("a mouse moved, put down and let go: what's under it is told what a real one tells it, on either side", async () => {
+	const seenBy = async (mouse) => {
+		await page.setContent("<!doctype html><svg width=300 height=120><g><rect id=left width=100 height=100 /><rect id=in tabindex=0 width=40 height=40 /></g><rect id=right x=100 width=100 height=100 /></svg>");
+		await page.addScriptTag({ "content": ENGINE });
+		await page.evaluate(() => {
+			globalThis.seen = [];
+
+			// (Chromium says a pointer is over and enters before each thing it does, where the mouse's says so once)
+			for (const type of ["pointermove", "pointerdown", "pointerup", "mouseover", "mouseenter", "mousemove", "mousedown", "mouseup", "mouseout", "mouseleave", "click"]) {
+				document.addEventListener(type, (event) => {
+					const { type, target, clientX, clientY, button, buttons, detail } = event as MouseEvent;
+
+					// (where Playwright's mouse waits while ours moves)
+					if (clientX !== 400) {
+						globalThis.seen.push([type, (target as Element).id, clientX, clientY, button, buttons, detail].join(" "));
+					}
+				}, true);
+			}
+		});
+		await mouse.move(60, 60);
+		await page.evaluate(() => {
+			globalThis.seen = [];
+		});
+		await mouse.move(20, 20);
+		await mouse.down();
+		await mouse.up();
+		await mouse.move(60, 60);
+		await mouse.down();
+		await mouse.move(150, 60, { "steps": 3 });
+		await mouse.up();
+
+		return page.evaluate(() => [...globalThis.seen, `focus ${document.activeElement.id}`]);
+	};
+
+	const theirs = await seenBy(page.mouse);
+
+	// (Playwright's mouse stays where it was from one document to the next)
+	await page.mouse.move(400, 400);
+
+	const mine = await seenBy(ours.mouse);
+
+	assert.ok(theirs.includes("click in 20 20 0 0 1"));
+	assert.deepEqual(mine, theirs);
+	await fresh();
+});
+
+// What each side's `act` makes the page hear, on a page with `html` and any frame's in it, frames' as `frame:`.
+async function heardBy(html: string, types: string[], act: (at: typeof page | typeof ours) => Promise<void>, at: typeof page | typeof ours): Promise<string[]> {
+	await page.setContent(html);
+	await page.addScriptTag({ "content": ENGINE });
+	await page.waitForFunction(() => Array.from(document.querySelectorAll("iframe")).every((frame) => frame.contentDocument?.readyState === "complete" && frame.contentDocument.body.childElementCount > 0));
+	// (from the same place, whichever side it is)
+	await page.mouse.move(600, 500);
+	await ours.mouse.move(600, 500);
+	await page.evaluate((kinds) => {
+		globalThis.seen = [];
+
+		for (const [where, each] of [["", document], ...Array.from(document.querySelectorAll("iframe")).map((frame) => ["frame:", frame.contentDocument] as const)] as const) {
+			for (const kind of kinds) {
+				each.addEventListener(kind, (event) => {
+					const { type, target, clientX, clientY, button, buttons, detail, deltaY, key, code, shiftKey, ctrlKey } = event as MouseEvent & WheelEvent & KeyboardEvent;
+
+					globalThis.seen.push(`${where}${[type, (target as Element).id, clientX, clientY, button, buttons, detail, deltaY, key, code, shiftKey, ctrlKey].filter((value) => value !== undefined).join(" ")}`);
+				}, true);
+			}
+		}
+	}, types);
+	await act(at);
+
+	return page.evaluate(() => globalThis.seen);
+}
+
+const MOUSE = ["pointermove", "pointerdown", "pointerup", "mouseover", "mouseenter", "mousemove", "mousedown", "mouseup", "mouseout", "mouseleave", "click", "dblclick", "auxclick", "contextmenu", "wheel"];
+
+// Whether `act` makes a page hear the same from Playwright's Page as from ours; what it heard.
+async function soundsAlike(html: string, types: string[], act: (at: typeof page | typeof ours) => Promise<void>): Promise<string[]> {
+	const theirs = await heardBy(html, types, act, page);
+
+	assert.deepEqual(await heardBy(html, types, act, ours), theirs);
+	await fresh();
+
+	return theirs;
+}
+
+test("a mouse's clicks, of each button and twice: heard as a real one's are, on either side", async () => {
+	const heard = await soundsAlike("<!doctype html><button id=one style='width:100px;height:100px'>One</button>", MOUSE, async ({ mouse }) => {
+		await mouse.click(20, 20);
+		await mouse.click(30, 20, { "button": "right" });
+		await mouse.click(40, 20, { "button": "middle" });
+		await mouse.dblclick(50, 20);
+	});
+
+	assert.ok(heard.some((each) => each.startsWith("contextmenu one")));
+	assert.ok(heard.some((each) => each.startsWith("dblclick one")));
+});
+
+test("a wheel turned: what's under it hears, and the nearest thing that can scrolls, on either side", async () => {
+	const tops = [];
+
+	await soundsAlike(`<!doctype html><textarea id=box rows=5>${"line\n".repeat(50)}</textarea>`, ["wheel"], async ({ mouse }) => {
+		await mouse.move(50, 50);
+		await mouse.wheel(0, 100);
+		await page.waitForFunction(() => document.querySelector("#box").scrollTop === 100);
+		tops.push(await page.evaluate(() => document.querySelector("#box").scrollTop));
+	});
+
+	assert.deepEqual(tops, [100, 100]);
+});
+
+test("a mouse over a frame and out again: what's in the frame hears it where it is there, on either side", async () => {
+	const heard = await soundsAlike("<!doctype html><p id=out style='height:50px'>Out</p><iframe id=in width=200 height=100 style='border:3px solid;padding:4px' srcdoc='<button id=deep><svg width=80 height=60></svg></button>'></iframe>", MOUSE, async ({ mouse }) => {
+		await mouse.move(20, 20);
+		await mouse.click(50, 120);
+		await mouse.move(20, 20);
+	});
+
+	assert.ok(heard.some((each) => each.startsWith("frame:click ")), heard.join("\n"));
+});
+
+test("a keyboard's keys, on what has the focus: heard as a real one's are, and doing what they do, on either side", async () => {
+	const values = [];
+	const heard = await soundsAlike("<!doctype html><input id=field value=ab><button id=press>Press</button>", ["keydown", "keyup", "input", "click"], async ({ keyboard }) => {
+		await page.evaluate(() => {
+			const field = document.querySelector<HTMLInputElement>("#field");
+
+			field.focus();
+			field.setSelectionRange(2, 2);
+		});
+		await keyboard.type("cd");
+		await keyboard.press("Shift+E");
+		await keyboard.press("Control+a");
+		await keyboard.insertText("all of it");
+		values.push(await page.evaluate(() => document.querySelector<HTMLInputElement>("#field").value));
+		await page.evaluate(() => {
+			document.querySelector<HTMLElement>("#press").focus();
+		});
+		await keyboard.press("Space");
+	});
+
+	assert.deepEqual(values, ["all of it", "all of it"]);
+	assert.ok(heard.some((each) => each.startsWith("click press")));
 });
 
 test("into frames, as Playwright goes: what's in one, and in one in it, and not what's outside", async () => {

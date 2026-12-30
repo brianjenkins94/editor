@@ -18,6 +18,7 @@ import { eslintBundle, eslintMadeBy } from "./build/eslint";
 import { historyFiles } from "./build/history";
 import { dropBuilt, keepBuilt, keptBuilt } from "./build/kept";
 import { editorTypesPlugin } from "./build/package-types";
+import { playwrightPlugin } from "./build/playwright";
 import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
 import { filesOf, isMadeFrom, madeFrom } from "./build/made-from";
 import type { MadeFrom } from "./build/made-from";
@@ -258,6 +259,7 @@ export function hostPlugins(): PluginOption[] {
 			}
 		},
 		eslintPlugin(),
+		playwrightPlugin(),
 		editorWorkspacePlugin(),
 		editorTypesPlugin(),
 		vscodePlugin(),

@@ -4,7 +4,7 @@
  * the debugger by a request to the shell. A locator is its steps, nothing found until it's used; an action asks again
  * until its element can take it, or its timeout passes, as Playwright's auto-waiting does.
  */
-import type { Action, Op, Outcome, Step, TextMatch } from "./engine";
+import type { Action, MouseButton, MouseMove, Op, Outcome, Step, TextMatch } from "./engine";
 import type { Fetched, FetchInit } from "./request";
 import type { RouteAnswer, Routed, RouteEntry, RouteMatch, UrlMatcher } from "./route";
 import { APIRequestContext } from "./request";
@@ -14,6 +14,7 @@ import { crossing, handle } from "./route";
 export interface Driver {
 	"run": (op: Op) => Promise<Outcome>;
 	"goto"?: (url: string) => Promise<void>;
+	"reload"?: () => Promise<void>;
 	"url"?: () => Promise<string>;
 	"title"?: () => Promise<string>;
 	"fetch"?: (url: string, init: FetchInit) => Promise<Fetched>;
@@ -151,6 +152,105 @@ function filterStep(options: FilterOptions): Step | undefined {
 	};
 }
 
+interface ButtonOptions { "button"?: MouseButton; "clickCount"?: number }
+
+// Playwright's Mouse: where it is on its page, and which of its buttons are down.
+class Mouse {
+	private readonly driver: Driver;
+	private at = { "x": 0, "y": 0 };
+	private readonly held = new Set<MouseButton>();
+
+	public constructor(driver: Driver) {
+		this.driver = driver;
+	}
+
+	private async send(type: MouseMove["type"], more: Partial<MouseMove> = {}): Promise<void> {
+		await untilDone(this.driver, { "steps": [], "action": "mouse", "args": [{ "type": type, ...this.at, "held": [...this.held], ...more } satisfies MouseMove] }, 0, `page.mouse.${type}`);
+	}
+
+	public async move(x: number, y: number, { steps = 1 }: { "steps"?: number } = {}): Promise<void> {
+		const from = this.at;
+
+		for (let step = 1; step <= steps; step += 1) {
+			this.at = { "x": from.x + (x - from.x) * step / steps, "y": from.y + (y - from.y) * step / steps };
+			await this.send("move");
+		}
+	}
+
+	public async down({ button = "left", clickCount = 1 }: ButtonOptions = {}): Promise<void> {
+		this.held.add(button);
+		await this.send("down", { "button": button, "count": clickCount });
+	}
+
+	public async up({ button = "left", clickCount = 1 }: ButtonOptions = {}): Promise<void> {
+		this.held.delete(button);
+		await this.send("up", { "button": button, "count": clickCount });
+	}
+
+	public async click(x: number, y: number, { button = "left", clickCount = 1, delay = 0 }: ButtonOptions & { "delay"?: number } = {}): Promise<void> {
+		const wait = async (): Promise<void> => {
+			if (delay > 0) {
+				await new Promise((resolve) => {
+					setTimeout(resolve, delay);
+				});
+			}
+		};
+
+		await this.move(x, y);
+
+		for (let count = 1; count <= clickCount; count += 1) {
+			await this.down({ "button": button, "clickCount": count });
+			await wait();
+			await this.up({ "button": button, "clickCount": count });
+
+			if (count < clickCount) {
+				await wait();
+			}
+		}
+	}
+
+	public async dblclick(x: number, y: number, options: { "button"?: MouseButton; "delay"?: number } = {}): Promise<void> {
+		await this.click(x, y, { ...options, "clickCount": 2 });
+	}
+
+	public async wheel(deltaX: number, deltaY: number): Promise<void> {
+		await this.send("wheel", { "deltaX": deltaX, "deltaY": deltaY });
+	}
+}
+
+// Playwright's Keyboard: typed on whatever has the focus.
+class Keyboard {
+	private readonly driver: Driver;
+
+	public constructor(driver: Driver) {
+		this.driver = driver;
+	}
+
+	private async send(call: "press" | "type" | "insertText", text: string): Promise<void> {
+		await untilDone(this.driver, { "steps": [], "action": "keyboard", "args": [call, text] }, 0, `page.keyboard.${call}`);
+	}
+
+	public async press(key: string): Promise<void> {
+		await this.send("press", key);
+	}
+
+	public async type(text: string): Promise<void> {
+		await this.send("type", text);
+	}
+
+	public async insertText(text: string): Promise<void> {
+		await this.send("insertText", text);
+	}
+
+	public async down(_key: string): Promise<void> {
+		throw new Error("Not yet implemented.");
+	}
+
+	public async up(_key: string): Promise<void> {
+		throw new Error("Not yet implemented.");
+	}
+}
+
 /** Playwright's Page: where locators start, and how it's navigated. */
 export class Page extends Finder {
 	protected readonly page: Page = this;
@@ -161,10 +261,14 @@ export class Page extends Finder {
 	protected readonly driver: Driver;
 	/** Its test's own HTTP requests, relative to where the page is (Playwright's `page.request`). */
 	public readonly request: APIRequestContext;
+	public readonly mouse: Mouse;
+	public readonly keyboard: Keyboard;
 
 	public constructor(driver: Driver) {
 		super();
 		this.driver = driver;
+		this.mouse = new Mouse(driver);
+		this.keyboard = new Keyboard(driver);
 		this.request = new APIRequestContext(async (url, init) => {
 			if (driver.fetch === undefined) {
 				throw new Error("page.request: this page can't make requests");
@@ -225,6 +329,14 @@ export class Page extends Finder {
 		}
 
 		await this.andHeard(this.driver.goto(url));
+	}
+
+	public async reload(): Promise<void> {
+		if (this.driver.reload === undefined) {
+			throw new Error("page.reload: this page can't be navigated");
+		}
+
+		await this.andHeard(this.driver.reload());
 	}
 
 	public async url(): Promise<string> {

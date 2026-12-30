@@ -112,6 +112,32 @@ test("A preview's fetch nothing has decided is asked about in its window, and de
 	await expect(asking).toHaveCount(0);
 });
 
+test("A question from a covered window comes to the front, and the keyboard stays where it was", async ({ page }) => {
+	const workbench = await openEditor(page, { ...devApp("asking", "asks"), ...devApp("over", "covers") });
+
+	for (const folder of ["asking", "over"]) {
+		const { input } = await openTerminal(workbench);
+
+		await input.pressSequentially(`cd /workspace/${folder} && vite\n`);
+		await expect(previewWindows(page)).toHaveCount(folder === "asking" ? 1 : 2, { "timeout": 90_000 });
+	}
+
+	const covered = previewWindows(page).first();
+	const focused = async () => page.evaluate(() => document.activeElement.getAttribute("title"));
+
+	await expect(covered.frameLocator("iframe").locator("#app")).toHaveText("asks", { "timeout": 90_000 });
+	await page.locator("iframe[title='editor']").focus();
+	expect(await focused()).toBe("editor");
+	await covered.frameLocator("iframe").locator("body").evaluate(() => {
+		void fetch("https://asked.example/user").catch(() => undefined);
+	});
+	await expect(covered.locator("action-callout")).toContainText("https://asked.example", { "timeout": 30_000 });
+	expect(await focused()).toBe("editor");
+	// (a click on what another window covers isn't made)
+	await covered.locator("action-callout wa-button[value=deny]").click();
+	await expect(covered.locator("action-callout")).toHaveCount(0);
+});
+
 test("A program is given its arguments on every run, from the line that reads them", async ({ page }) => {
 	const workbench = await openEditor(page, { "argued.ts": "console.log(JSON.stringify(process.argv.slice(2)));\n" });
 	const code = codeOf(workbench);

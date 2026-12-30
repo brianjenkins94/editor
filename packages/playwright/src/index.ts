@@ -1,5 +1,5 @@
 /**
- * The editor's Playwright: Playwright's Page, Locator and expect, run in the browser against a page in reach (README.md).
+ * The editor's Playwright: Playwright's Page, Locator and expect, run in the browser against a page in reach.
  */
 export type { Action, Op, Outcome, Step, TextMatch } from "./engine";
 export { run } from "./engine";

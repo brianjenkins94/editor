@@ -59,6 +59,9 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 					await emulated;
 					await playwrightCall(id, "goto", from(url));
 				},
+				"reload": async () => {
+					await playwrightCall(id, "reload");
+				},
 				"evaluate": async (source, arg) => playwrightCall(id, "evaluate", uncounted(source), arg),
 				"errors": async () => playwrightCall(id, "errors") as Promise<string[]>,
 				"close": async () => playwright.release(page, false),

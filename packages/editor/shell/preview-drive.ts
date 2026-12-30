@@ -1,5 +1,5 @@
 import type { Hub } from "@brianjenkins94/hub";
-import type { Op } from "@brianjenkins94/playwright";
+import type { Driver, Op } from "@brianjenkins94/playwright";
 import { serve } from "@brianjenkins94/hub";
 import { logger } from "@brianjenkins94/util/logger";
 
@@ -48,13 +48,18 @@ async function loaded({ page }: DrivenWindow): Promise<void> {
 	}
 }
 
+// The page in `window`, driven as Playwright drives one: what drives it is loaded by the first to ask.
+export async function driverOf(window: Window | (() => Window)): Promise<Driver> {
+	const [{ windowDriver }, { "default": script }] = await Promise.all([import("@brianjenkins94/playwright"), import("editor:playwright-page-script")]);
+
+	return windowDriver(window, script);
+}
+
 async function goto({ page, load, reached }: DrivenWindow, address: string): Promise<void> {
 	const to = await reached(address);
 
 	if (page.contentDocument !== null && new URL(to).origin === location.origin) {
-		const { windowDriver } = await import("@brianjenkins94/playwright");
-
-		await windowDriver(() => page.contentWindow).goto(to);
+		await (await driverOf(() => page.contentWindow)).goto(to);
 
 		return;
 	}
@@ -113,9 +118,7 @@ export function installPreviewDrive(hub: Hub, windowOf: (port: number | undefine
 		}
 
 		if (call === "run") {
-			const { windowDriver } = await import("@brianjenkins94/playwright");
-
-			return windowDriver(readable(found)).run(op);
+			return (await driverOf(readable(found))).run(op);
 		}
 
 		if (call === "goto") {
