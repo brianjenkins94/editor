@@ -196,12 +196,13 @@ test("a server hears of an edit, and tells its page over a socket, which hears t
 test("a server's page at a long address gets its own files by their plain paths, and so do its workers", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		...READABLE_TERMINAL,
+		"page.html": "<!doctype html><script type=\"module\" src=\"/page.mjs\"></script>\n",
 		"serve.mjs": [
+			"import { readFileSync } from \"node:fs\";",
 			"import { createServer } from \"node:http\";",
 			"",
 			"const served = {",
-			// eslint-disable-next-line webawesome/no-html-in-strings -- it's the page of the program the test runs
-			"\t\"/\": \"<body><script type=module src=/page.mjs></script></body>\",",
+			"\t\"/\": readFileSync(\"page.html\"),",
 			"\t\"/page.mjs\": \"import { said } from '/said.mjs'; new Worker('/worker.mjs', { type: 'module' }).onmessage = ({ data }) => { document.body.textContent = said + ' ' + data; };\",",
 			"\t\"/said.mjs\": \"export const said = 'its own';\",",
 			"\t\"/worker.mjs\": \"import { said } from '/said.mjs'; postMessage(said + ' ' + await (await fetch('/api')).text());\",",
