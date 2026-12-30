@@ -6,24 +6,58 @@
  * the shell (`playwright.run`).
  *
  * What's here: `test` (its `page`, `context` — whose `newPage` is another page, in a window of its own — `request` — the page's, a test's own HTTP requests, made by the shell — and
- * `browserName` fixtures, and its info), `.skip` (declared, or called in a test), `.fixme`, `.only`, `.describe` (`.skip`,
- * `.only`, `.serial`, `.parallel`, `.configure`), `beforeEach`, `afterEach`, `beforeAll`, `afterAll`, `step`, `info`;
- * `expect`; `test.setTimeout`, in a test for it (its hooks included, counted from its first) or outside one for the tests
- * after, as Playwright's, on the run's clock (node-test.ts). Not here: `test.extend` (fixtures of your own), `test.use`'s
- * options (accepted, unused), other browsers, contexts of a test's own making, and a default timeout: a test that never settles, with none set,
- * ends with the run.
+ * `browserName` fixtures, its options, and its info), `.skip` (declared, or called in a test or for a describe), `.fixme`, `.only`
+ * (of its file's tests), `.use`, `.describe` (`.skip`, `.only`, `.serial`, `.parallel`, `.configure`), `beforeEach`, `afterEach`,
+ * `beforeAll`, `afterAll`, `step`, `info`; `expect`; `devices`; `test.setTimeout`, in a test for it (its hooks included, counted
+ * from its first) or outside one for its describe's tests, or its file's, as Playwright's, on the run's clock (node-test.ts).
+ * Not here: `test.extend` (fixtures of your own), retries, other browsers, contexts of a test's own making, and a default timeout: a test that
+ * never settles, with none set, ends with the run.
  */
 import nodeTest from "node:test";
 
 /** The debug worker's (absent elsewhere): `page()` makes a page, and `expect`. */
 const host = globalThis.__editorPlaywright;
 
-/** What `npx playwright test` read of the config and was asked for (terminal/commands/playwright): its use.baseURL, a
+/** What `npx playwright test` read of the config and was asked for (terminal/commands/playwright): its `use`, a
  *  test's timeout, and the expression a test's title, its describes' first, has to match. */
 const asked = JSON.parse(process.env["EDITOR_PLAYWRIGHT"] ?? "{}");
 const wanted = asked.grep === undefined ? undefined : new RegExp(asked.grep, "u");
-/** The describes being declared, outermost first. */
-const within = [];
+/** What a describe, or the file, gives the tests in it, wherever in it that's written: its options, a time, whether they're
+ *  skipped, and whether one that fails is the last to run. */
+const scopeIn = (title, parent) => ({ "title": title, "parent": parent, "use": {}, "timeout": undefined, "skips": [], "serial": false, "failed": false });
+/** The one being declared. */
+let scope = scopeIn(undefined, undefined);
+/** Each test's, by its name with its describes', as its hooks are called with it. */
+const scopes = new Map();
+
+/** `from` and what it's in, out to the file. */
+function outward(from) {
+	const each = [];
+
+	for (let at = from; at !== undefined; at = at.parent) {
+		each.push(at);
+	}
+
+	return each;
+}
+
+/** (as node:test names one with no title) */
+const UNNAMED = "<anonymous>";
+const titlesIn = (from) => outward(from).map((each) => each.title).filter((title) => title !== undefined).reverse();
+// (Playwright's own first: a light page, 1280 by 720)
+const optionsIn = (from) => Object.assign({ "colorScheme": "light", "viewport": { "width": 1280, "height": 720 } }, asked.use, ...outward(from).map((each) => each.use).reverse());
+
+/** What of a test's options its page isn't, said once each: a test that needs one fails for another reason. */
+const said = new Set();
+
+function sayUnmet(options) {
+	const names = host.unmet?.(options).filter((name) => !said.has(name)) ?? [];
+
+	if (names.length > 0) {
+		names.forEach((name) => said.add(name));
+		console.warn(`Not here, so a test's page is as it would be without: ${names.join(", ")}.`);
+	}
+}
 
 const outside = () => new Error("@playwright/test runs in the editor's debugger, against the preview you have open: there's no page here");
 
@@ -33,14 +67,12 @@ const fixtures = new WeakMap();
 let current;
 /** Whether a test's code is running, so `test.setTimeout` is about it, not the tests after. */
 let running = false;
-/** The timeout `test.setTimeout` set outside a test, for the tests declared after; none, or 0, is none. */
-let timeout = asked.timeout;
 /** Each test's time: when its first body (a hook's or its own) started, its timeout, and how to fail what's running. */
 const clocks = new WeakMap();
 // (the run's clock, as node-test.ts times a test: what `mock.timers` puts on the global later isn't it)
 const { "setTimeout": later, "clearTimeout": cancel } = globalThis;
 
-function fixturesOf(context) {
+function fixturesOf(context, from) {
 	let known = fixtures.get(context);
 
 	if (known === undefined) {
@@ -48,15 +80,20 @@ function fixturesOf(context) {
 			throw outside();
 		}
 
-		const page = host.page({ "baseURL": asked.baseURL });
+		const options = optionsIn(from);
+
+		sayUnmet(options);
+
+		const page = host.page(options);
 
 		const pages = [page];
 
 		known = {
+			...options,
 			"page": page,
 			"context": {
 				"newPage": async () => {
-					pages.push(host.page({ "baseURL": asked.baseURL }));
+					pages.push(host.page(options));
 
 					return pages.at(-1);
 				},
@@ -98,16 +135,31 @@ function wrapped(fn) {
 		return fn;
 	}
 
-	const given = timeout;
+	const declaredIn = scope;
 
 	return async (context) => {
+		// (a hook's is its test's, which may be in a describe of its own)
+		const from = scopes.get(context.fullName) ?? declaredIn;
+		const reason = stopped(from);
+
+		if (reason !== undefined) {
+			context.skip?.(reason);
+
+			return undefined;
+		}
+
 		current = context;
 
 		let clock = clocks.get(context);
 
 		if (clock === undefined) {
-			clock = { "started": Date.now(), "timeout": given };
+			clock = { "started": Date.now(), "timeout": outward(from).find((each) => each.timeout !== undefined)?.timeout ?? asked.timeout };
 			clocks.set(context, clock);
+			context.after?.(() => {
+				if (context.passed === false) {
+					outward(from).forEach((each) => { each.failed = true; });
+				}
+			});
 		}
 
 		running = true;
@@ -123,13 +175,32 @@ function wrapped(fn) {
 				};
 
 				clock.arm();
-				Promise.resolve().then(() => fn(fixturesOf(context), infoOf(context))).then(resolve, reject);
+				Promise.resolve().then(() => fn(fixturesOf(context, from), infoOf(context))).then(resolve, reject);
 			});
 		} finally {
 			cancel(clock.timer);
 			running = false;
 		}
 	};
+}
+
+/** Why a test in `from` doesn't run: its describe skips it, or another in its serial one failed. */
+function stopped(from) {
+	const options = { "browserName": "chromium", ...optionsIn(from) };
+
+	for (const each of outward(from)) {
+		for (const { condition, reason } of each.skips) {
+			if (typeof condition === "function" ? condition(options) : condition) {
+				return reason ?? "skipped";
+			}
+		}
+
+		if (each.serial && each.failed) {
+			return "one before it failed";
+		}
+	}
+
+	return undefined;
 }
 
 /** `(title, details?, body)`, as Playwright declares a test or a hook, as node:test's arguments. */
@@ -157,24 +228,41 @@ function skip(condition = true, reason = undefined) {
 	}
 }
 
-function test(title, details?, body?) {
-	if (wanted !== undefined && !wanted.test([...within, title].join(" "))) {
+function declare(as, title, details?, body?) {
+	const titles = [...titlesIn(scope), title];
+
+	if (wanted !== undefined && !wanted.test(titles.filter((each) => each !== UNNAMED).join(" "))) {
 		return undefined;
 	}
 
-	return nodeTest.test(...declared(title, details, body));
+	scopes.set(titles.join(" > "), scope);
+
+	return as(...declared(title, details, body));
 }
 
-/** `test.skip(title, body)` declares a skipped test; `test.skip()` / `test.skip(condition, reason)` in one skips it. */
+const test = (title, details?, body?) => declare(nodeTest.test, title, details, body);
+
+/** `test.skip(title, body)` declares a skipped test; `test.skip()` / `test.skip(condition, reason)` in one skips it, and
+ *  outside one its describe's. */
 test.skip = (title, details, body) => {
 	if (typeof title === "string" && (typeof details === "function" || typeof body === "function")) {
-		return nodeTest.test.skip(...declared(title, details, body));
+		return declare(nodeTest.test.skip, title, details, body);
+	}
+
+	if (!running) {
+		scope.skips.push({ "condition": title ?? true, "reason": details });
+
+		return undefined;
 	}
 
 	return skip(title, details);
 };
 test.fixme = test.skip;
-test.only = () => notYet("test.only");
+test.only = (title, details, body) => {
+	nodeTest["onlyOnly"]();
+
+	return declare(nodeTest.test.only, title, details, body);
+};
 
 // Three times as long to finish in, as Playwright's.
 test.slow = (condition = true) => {
@@ -190,41 +278,62 @@ test.setTimeout = (ms) => {
 	const clock = running ? clocks.get(current) : undefined;
 
 	if (clock === undefined) {
-		timeout = ms;
+		scope.timeout = ms;
 	} else {
 		clock.timeout = ms;
 		clock.arm();
 	}
 };
 
-test.use = () => notYet("test.use");
+test.use = (options) => { Object.assign(scope.use, options); };
 test.info = () => infoOf(current ?? {});
 test.step = async (title, body) => body();
 test.extend = () => {
 	throw new Error("test.extend isn't here: the editor's @playwright/test has its page, context, request and browserName fixtures only");
 };
 
-function describe(title, body) {
-	if (typeof title === "function") {
-		return nodeTest.describe(title);
-	}
+/** A `describe` declared `as` node:test has it: `(title?, details?, body)`, its tests `serial` or each on its own. */
+const describing = (as, serial = false) => (...given) => {
+	const body = given.at(-1);
+	const title = typeof given[0] === "string" ? given[0] : UNNAMED;
+	const inside = () => {
+		const outer = scope;
 
-	return nodeTest.describe(title, () => {
-		within.push(title);
+		scope = scopeIn(title, outer);
+		scope.serial = serial;
 
 		try {
 			return body();
 		} finally {
-			within.pop();
+			scope = outer;
 		}
-	});
-}
+	};
 
-describe.skip = (title, body) => nodeTest.describe.skip(title, body);
-describe.only = () => notYet("test.describe.only");
-describe.serial = () => notYet("test.describe.serial");
-describe.parallel = describe;
-describe.configure = () => notYet("test.describe.configure");
+	return as(title, inside);
+};
+
+const only = (title, body) => {
+	nodeTest["onlyOnly"]();
+
+	return nodeTest.describe.only(title, body);
+};
+
+const describe = Object.assign(describing(nodeTest.describe), {
+	"skip": describing(nodeTest.describe.skip),
+	"fixme": describing(nodeTest.describe.skip),
+	"only": describing(only),
+	"serial": Object.assign(describing(nodeTest.describe, true), { "only": describing(only, true) }),
+	"parallel": Object.assign(describing(nodeTest.describe), { "only": describing(only) }),
+	"configure": ({ mode, retries, timeout }) => {
+		if (retries > 0) {
+			notYet("test.describe.configure's retries");
+		}
+
+		scope.serial = mode === undefined ? scope.serial : mode === "serial";
+		scope.timeout = timeout ?? scope.timeout;
+	}
+});
+
 test.describe = describe;
 
 test.beforeEach = (title, body?) => nodeTest.beforeEach(declared(title, body).at(-1));
@@ -236,7 +345,7 @@ const expect = host?.expect ?? (() => {
 	throw outside();
 });
 
-export const devices = {};
+export const devices = host?.devices ?? {};
 export const defineConfig = (config) => config;
 
 export default test;

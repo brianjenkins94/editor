@@ -11,6 +11,23 @@ const GOTO_TIMEOUT_MS = 50_000;
 
 /** The page in `window` (a getter, when the frame's window changes as it navigates), driven with Playwright's page script
  *  (page-script.ts's, which the editor's build hands over). */
+// (how long a click that sends the page elsewhere waits for it to go: a download, or an answer of no content, never does)
+const LEAVE_TIMEOUT_MS = 5000;
+
+// (a turn of the page's own events: a form is sent after its button's click is over)
+const turn = async (): Promise<void> => new Promise((resolve) => {
+	const { port1, port2 } = new MessageChannel();
+
+	port1.onmessage = () => {
+		port1.close();
+		resolve();
+	};
+	port2.postMessage(undefined);
+});
+
+/** What's used of a window's Navigation. */
+interface Leaving extends Event { "destination": { "url": string; "sameDocument": boolean }; "downloadRequest": string | null }
+
 export function windowDriver(window: Window | (() => Window), script: string): Driver {
 	usePageScript(script);
 
@@ -31,10 +48,51 @@ export function windowDriver(window: Window | (() => Window), script: string): D
 		}
 	};
 
+	// What `act` came to, once the page it sends its window to is there, as Playwright's click on a link waits for it.
+	const arriving = async <T extends object>(act: () => T): Promise<T> => {
+		const { document, navigation } = current() as Window & { "navigation"?: EventTarget };
+		const going = new Set<string>();
+		const listening = new AbortController();
+
+		navigation?.addEventListener("navigate", (event) => {
+			const { destination, downloadRequest } = event as Leaving;
+
+			if (!destination.sameDocument && downloadRequest === null && /^https?:/u.test(destination.url)) {
+				going.add(destination.url);
+			}
+		}, { "signal": listening.signal });
+
+		// (a router of the page's takes one over as its own, and it's done, or it fails)
+		for (const event of ["currententrychange", "navigateerror"]) {
+			navigation?.addEventListener(event, () => {
+				going.clear();
+			}, { "signal": listening.signal });
+		}
+
+		try {
+			const outcome = act();
+
+			if ("done" in outcome && outcome.done === true) {
+				await turn();
+			}
+
+			for (const until = Date.now() + LEAVE_TIMEOUT_MS; going.size > 0 && current().document === document && Date.now() < until;) {
+				await new Promise((resolve) => {
+					setTimeout(resolve, 10);
+				});
+			}
+
+			return outcome;
+		} finally {
+			listening.abort();
+		}
+	};
+
 	return {
-		// (what a function run on an element promises is what it's answered with)
+		// (what a function run on an element promises is what it's answered with; the keyboard and the mouse wait for no page,
+		// as Playwright's)
 		"run": async (op) => {
-			const outcome = run(current().document, op);
+			const outcome = op.steps.length === 0 ? run(current().document, op) : await arriving(() => run(current().document, op));
 
 			return "value" in outcome ? { ...outcome, "value": await outcome.value } : outcome;
 		},
@@ -63,7 +121,7 @@ export function windowDriver(window: Window | (() => Window), script: string): D
 			current().location.reload();
 			await loaded(before, "page.reload: it");
 		},
-		"url": async () => current().location.href,
+		"url": () => current().location.href,
 		"title": async () => current().document.title,
 		// (from its window: its origin's, its service worker answering)
 		"fetch": async (url, init) => fetched(await current().fetch(url, requestInit(init))),

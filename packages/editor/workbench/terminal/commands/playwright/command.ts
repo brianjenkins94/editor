@@ -21,7 +21,7 @@ export default {
 				"headed": { "format": Boolean, "default": false, "doc": "Accepted: a test's page is always in a window here." },
 				"reporter": { "format": String, "default": "", "doc": "Accepted: tests are told as node's spec reporter tells them." },
 				"workers": { "format": String, "default": "", "short": "j", "doc": "Accepted: tests run one at a time." },
-				"project": { "format": String, "default": "", "doc": "Accepted: there's one browser, this one." },
+				"project": { "format": String, "default": "", "doc": "Only this one of the config's projects, and those it depends on." },
 				"files": { "format": Array, "default": [], "positional": "rest", "doc": "Parts of the paths of the specs to run." }
 			}
 		}

@@ -1,19 +1,25 @@
 // `playwright` and `playwright-core`, as a program run in the editor has them: `chromium.launch()` gives a browser whose
 // pages are preview windows, as a spec's `page` is (F-25, D-28). The pages are packages/playwright's, handed
 // over by the run's worker (`__editorPlaywright`), each op run on its window's page in the shell. Not here: other
-// browsers, a context's options, and launching a browser of the program's own.
+// browsers, and launching a browser of the program's own.
 
 // (the run's worker's, absent elsewhere: `page()` makes a page, `release(page)` is done with it)
 const host = globalThis.__editorPlaywright;
 
 // A context: the pages it made, closed with it.
-function contextOf(browser) {
+function contextOf(browser, options) {
 	const pages = [];
+	const unmet = host.unmet?.(options) ?? [];
+
+	if (unmet.length > 0) {
+		console.warn(`Not here, so a context's pages are as they would be without: ${unmet.join(", ")}.`);
+	}
+
 	const context = {
 		"browser": () => browser,
 		"pages": () => [...pages],
 		"newPage": async function() {
-			const page = host.page();
+			const page = host.page(options);
 
 			// (a window of its own, as a launched browser's page starts blank, not the preview that's open)
 			await page.goto("about:blank");
@@ -48,15 +54,15 @@ function launched() {
 		"isConnected": () => connected,
 		"version": () => "editor",
 		"browserType": () => chromium,
-		"newContext": async function() {
-			const context = contextOf(browser);
+		"newContext": async function(options = {}) {
+			const context = contextOf(browser, options);
 
 			contexts.push(context);
 
 			return context;
 		},
-		"newPage": async function() {
-			const context = await browser.newContext();
+		"newPage": async function(options = {}) {
+			const context = await browser.newContext(options);
 
 			return context.newPage();
 		},
@@ -69,7 +75,7 @@ function launched() {
 	return browser;
 }
 
-export const devices = {};
+export const devices = host?.devices ?? {};
 
 export default { "chromium": chromium, "devices": devices };
 export { chromium };

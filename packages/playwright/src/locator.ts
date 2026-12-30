@@ -4,18 +4,24 @@
  * the debugger by a request to the shell. A locator is its steps, nothing found until it's used; an action asks again
  * until its element can take it, or its timeout passes, as Playwright's auto-waiting does.
  */
-import type { Action, MouseButton, MouseMove, Op, Outcome, Step, TextMatch } from "./engine";
+import type { Action, ClickOptions, MouseButton, MouseMove, Op, Outcome, Step, TextMatch } from "./engine";
 import type { Fetched, FetchInit } from "./request";
 import type { RouteAnswer, Routed, RouteEntry, RouteMatch, UrlMatcher } from "./route";
 import { APIRequestContext } from "./request";
 import { crossing, handle } from "./route";
 
 /** Where a page's ops run, how it's navigated, and where its test's own requests are made (request.ts). */
+export interface Size { "width": number; "height": number }
+
 export interface Driver {
 	"run": (op: Op) => Promise<Outcome>;
 	"goto"?: (url: string) => Promise<void>;
 	"reload"?: () => Promise<void>;
-	"url"?: () => Promise<string>;
+	/** Where the page is, now. */
+	"url"?: () => string;
+	/** The size its page is shown at, and shown at another; null is its window's own. */
+	"viewportSize"?: () => Size | null;
+	"setViewportSize"?: (size: Size) => Promise<void>;
 	"title"?: () => Promise<string>;
 	"fetch"?: (url: string, init: FetchInit) => Promise<Fetched>;
 	/** A function's source run on the page with `arg`, what it returns. */
@@ -80,6 +86,7 @@ async function untilDone(driver: Driver, op: Op, timeout: number, what: string):
 interface RoleOptions { "name"?: Text; "exact"?: boolean; "checked"?: boolean; "disabled"?: boolean; "expanded"?: boolean; "includeHidden"?: boolean; "level"?: number; "pressed"?: boolean; "selected"?: boolean }
 interface FilterOptions { "hasText"?: Text; "hasNotText"?: Text; "has"?: Locator; "hasNot"?: Locator; "visible"?: boolean }
 interface ActionOptions { "timeout"?: number; "force"?: boolean }
+interface PointerOptions extends ActionOptions, ClickOptions { "noWaitAfter"?: boolean }
 
 /** What finds locators — a page, or a locator within which to look. */
 abstract class Finder {
@@ -154,18 +161,20 @@ function filterStep(options: FilterOptions): Step | undefined {
 
 interface ButtonOptions { "button"?: MouseButton; "clickCount"?: number }
 
-// Playwright's Mouse: where it is on its page, and which of its buttons are down.
+// Playwright's Mouse: where it is on its page, and which of its buttons are down. (`modifiers` are the keyboard's, held)
 class Mouse {
 	private readonly driver: Driver;
+	private readonly modifiers: Set<string>;
 	private at = { "x": 0, "y": 0 };
 	private readonly held = new Set<MouseButton>();
 
-	public constructor(driver: Driver) {
+	public constructor(driver: Driver, modifiers: Set<string>) {
 		this.driver = driver;
+		this.modifiers = modifiers;
 	}
 
 	private async send(type: MouseMove["type"], more: Partial<MouseMove> = {}): Promise<void> {
-		await untilDone(this.driver, { "steps": [], "action": "mouse", "args": [{ "type": type, ...this.at, "held": [...this.held], ...more } satisfies MouseMove] }, 0, `page.mouse.${type}`);
+		await untilDone(this.driver, { "steps": [], "action": "mouse", "args": [{ "type": type, ...this.at, "held": [...this.held], "modifiers": [...this.modifiers], ...more } satisfies MouseMove] }, 0, `page.mouse.${type}`);
 	}
 
 	public async move(x: number, y: number, { steps = 1 }: { "steps"?: number } = {}): Promise<void> {
@@ -218,16 +227,21 @@ class Mouse {
 	}
 }
 
-// Playwright's Keyboard: typed on whatever has the focus.
+const MODIFIERS = new Set(["Alt", "Control", "ControlOrMeta", "Meta", "Shift"]);
+
+// Playwright's Keyboard: typed on whatever has the focus, with the keys put down and not let go of yet.
 class Keyboard {
 	private readonly driver: Driver;
+	private readonly modifiers: Set<string>;
+	private readonly pressed = new Set<string>();
 
-	public constructor(driver: Driver) {
+	public constructor(driver: Driver, modifiers: Set<string>) {
 		this.driver = driver;
+		this.modifiers = modifiers;
 	}
 
-	private async send(call: "press" | "type" | "insertText", text: string): Promise<void> {
-		await untilDone(this.driver, { "steps": [], "action": "keyboard", "args": [call, text] }, 0, `page.keyboard.${call}`);
+	private async send(call: "press" | "type" | "insertText" | "down" | "up", text: string, repeat = false): Promise<void> {
+		await untilDone(this.driver, { "steps": [], "action": "keyboard", "args": [call, text, [...this.modifiers], repeat] }, 0, `page.keyboard.${call}`);
 	}
 
 	public async press(key: string): Promise<void> {
@@ -242,12 +256,21 @@ class Keyboard {
 		await this.send("insertText", text);
 	}
 
-	public async down(_key: string): Promise<void> {
-		throw new Error("Not yet implemented.");
+	public async down(key: string): Promise<void> {
+		if (MODIFIERS.has(key)) {
+			this.modifiers.add(key);
+		}
+
+		const repeat = this.pressed.has(key);
+
+		this.pressed.add(key);
+		await this.send("down", key, repeat);
 	}
 
-	public async up(_key: string): Promise<void> {
-		throw new Error("Not yet implemented.");
+	public async up(key: string): Promise<void> {
+		this.modifiers.delete(key);
+		this.pressed.delete(key);
+		await this.send("up", key);
 	}
 }
 
@@ -261,14 +284,16 @@ export class Page extends Finder {
 	protected readonly driver: Driver;
 	/** Its test's own HTTP requests, relative to where the page is (Playwright's `page.request`). */
 	public readonly request: APIRequestContext;
+	/** The keyboard's keys held, which what's done meanwhile is done with. */
+	public readonly modifiers = new Set<string>();
 	public readonly mouse: Mouse;
 	public readonly keyboard: Keyboard;
 
 	public constructor(driver: Driver) {
 		super();
 		this.driver = driver;
-		this.mouse = new Mouse(driver);
-		this.keyboard = new Keyboard(driver);
+		this.mouse = new Mouse(driver, this.modifiers);
+		this.keyboard = new Keyboard(driver, this.modifiers);
 		this.request = new APIRequestContext(async (url, init) => {
 			if (driver.fetch === undefined) {
 				throw new Error("page.request: this page can't make requests");
@@ -339,8 +364,20 @@ export class Page extends Finder {
 		await this.andHeard(this.driver.reload());
 	}
 
-	public async url(): Promise<string> {
+	public url(): string {
 		return this.driver.url === undefined ? "" : this.driver.url();
+	}
+
+	public viewportSize(): Size | null {
+		return this.driver.viewportSize?.() ?? null;
+	}
+
+	public async setViewportSize(size: Size): Promise<void> {
+		if (this.driver.setViewportSize === undefined) {
+			throw new Error("page.setViewportSize: this page can't be sized");
+		}
+
+		await this.driver.setViewportSize(size);
 	}
 
 	public async title(): Promise<string> {
@@ -414,7 +451,7 @@ export class Page extends Finder {
 		await this.andHeard(this.locator(selector).first().waitFor(options));
 	}
 
-	public async click(selector: string, options: ActionOptions = {}): Promise<void> {
+	public async click(selector: string, options: PointerOptions = {}): Promise<void> {
 		await this.andHeard(this.locator(selector).first().click(options));
 	}
 
@@ -703,16 +740,28 @@ export class Locator extends Finder {
 		return await this.waited("boundingBox", [], options) as { "x": number; "y": number; "width": number; "height": number } | null;
 	}
 
-	public async click(options: ActionOptions = {}): Promise<void> {
-		await this.waited("click", [], options);
+	private async pointed(action: "click" | "dblclick" | "hover", { timeout, force, noWaitAfter, ...options }: PointerOptions): Promise<void> {
+		const { button = "left", clickCount = 1, modifiers = [...this.page.modifiers], position, ...others } = options as ClickOptions;
+		const [unknown] = Object.keys(others);
+
+		// (said, rather than a click made without it)
+		if (unknown !== undefined) {
+			throw new Error(`Not yet implemented: ${action}'s ${unknown}.`);
+		}
+
+		await this.waited(action, [{ "button": button, "clickCount": action === "hover" ? 0 : clickCount, "modifiers": modifiers, "held": [...this.page.modifiers], "position": position } satisfies ClickOptions], { "timeout": timeout, "force": force });
 	}
 
-	public async dblclick(options: ActionOptions = {}): Promise<void> {
-		await this.waited("dblclick", [], options);
+	public async click(options: PointerOptions = {}): Promise<void> {
+		await this.pointed("click", options);
 	}
 
-	public async hover(options: ActionOptions = {}): Promise<void> {
-		await this.waited("hover", [], options);
+	public async dblclick(options: PointerOptions = {}): Promise<void> {
+		await this.pointed("dblclick", options);
+	}
+
+	public async hover(options: PointerOptions = {}): Promise<void> {
+		await this.pointed("hover", options);
 	}
 
 	public async focus(options: ActionOptions = {}): Promise<void> {
@@ -732,11 +781,11 @@ export class Locator extends Finder {
 	}
 
 	public async press(key: string, options: ActionOptions = {}): Promise<void> {
-		await this.waited("press", [key], options);
+		await this.waited("press", [key, [...this.page.modifiers]], options);
 	}
 
 	public async pressSequentially(text: string, options: ActionOptions = {}): Promise<void> {
-		await this.waited("pressSequentially", [text], options);
+		await this.waited("pressSequentially", [text, [...this.page.modifiers]], options);
 	}
 
 	public async check(options: ActionOptions = {}): Promise<void> {

@@ -175,9 +175,19 @@ export function resolve(document: Document, steps: Step[]): Element[] {
 
 const describe = (element: Element): string => injected(element.ownerDocument).previewNode(element);
 
+/** What a click is given, as Playwright's: `position` is from the element's top left, inside its border. */
+export interface ClickOptions { "button"?: MouseButton; "clickCount"?: number; "modifiers"?: string[]; "position"?: { "x": number; "y": number }; /** The keys its page's keyboard holds. */ "held"?: string[] }
+
+// Where a pointer goes for `element`: its middle, or where it's asked to.
+function pointOf(element: Element, position?: ClickOptions["position"]): { "x": number; "y": number } {
+	const { left, top, width, height } = element.getBoundingClientRect();
+
+	return position === undefined ? { "x": left + width / 2, "y": top + height / 2 } : { "x": left + element.clientLeft + position.x, "y": top + element.clientTop + position.y };
+}
+
 /** Why `element` can't take a pointer action now, or undefined when it can: it isn't visible, it's disabled, or
- *  something else is on top of its middle. Scrolled into view first. */
-function notActionable(element: Element, needsEnabled: boolean): string | undefined {
+ *  something else is on top of where the pointer goes. Scrolled into view first. */
+function notActionable(element: Element, needsEnabled: boolean, position?: ClickOptions["position"]): string | undefined {
 	if (!isVisible(element)) {
 		return `${describe(element)} isn't visible`;
 	}
@@ -194,17 +204,16 @@ function notActionable(element: Element, needsEnabled: boolean): string | undefi
 		element.scrollIntoView({ "block": "center", "inline": "center" });
 	}
 
-	const { left, top, width, height } = element.getBoundingClientRect();
+	const { x, y } = pointOf(element, position);
 
 	// (nothing's there for a pointer to hit, as below a page that doesn't scroll)
-	if (left + width / 2 < 0 || top + height / 2 < 0 || left + width / 2 > view.innerWidth || top + height / 2 > view.innerHeight) {
+	if (x < 0 || y < 0 || x > view.innerWidth || y > view.innerHeight) {
 		return `${describe(element)} is outside of the viewport`;
 	}
 
 	const coveredBy = (): string | undefined => {
-		const box = element.getBoundingClientRect();
 		const script = injected(element.ownerDocument);
-		const hit = script.expectHitTarget({ "x": box.left + box.width / 2, "y": box.top + box.height / 2 }, script.retarget(element, "button-link") as Element);
+		const hit = script.expectHitTarget(pointOf(element, position), script.retarget(element, "button-link") as Element);
 
 		return hit === "done" ? undefined : hit.hitTargetDescription;
 	};
@@ -223,13 +232,7 @@ function notActionable(element: Element, needsEnabled: boolean): string | undefi
 	return undefined;
 }
 
-/** What's at `element`'s middle, as a pointer there hits it: into shadow roots, for what's really there. */
-function hitAt(element: Element): Element | null {
-	const box = element.getBoundingClientRect();
-
-	return hitAtPoint(element.ownerDocument, box.left + box.width / 2, box.top + box.height / 2);
-}
-
+// What a pointer at a point hits: into shadow roots, for what's really there.
 function hitAtPoint(document: Document, x: number, y: number): Element | null {
 	let hit = document.elementFromPoint(x, y);
 
@@ -259,45 +262,25 @@ function slotOfText(host: Element | null, x: number, y: number): Element | undef
 	}));
 }
 
-/** Whether `found` is `element` or in it — through the slot it's assigned to, as the browser draws it and Playwright goes:
- *  an icon slotted into a shadow root's button is in that button. */
-function isIn(found: Element, element: Element): boolean {
-	for (let at: Element | null = found; at !== null; at = at.assignedSlot ?? composedParent(at)) {
-		if (at === element) {
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/** What takes the focus as a pointer goes down on what's in it. */
+// What takes the focus as a pointer goes down on what's in it.
 const FOCUSABLE = "[tabindex], a[href], button, input, select, textarea, [contenteditable='true']";
 
-/** A pointer's events at `element`'s middle, on what's there as a mouse's are: what's under the pointer, when it's in
- *  `element` (a checkbox's drawn box in its label, which the browser's own activation then passes to the input), else
- *  `element`. */
-function pointer(element: Element, types: string[], detail = 1): void {
-	const view = windowOf(element);
-	const box = element.getBoundingClientRect();
-	const init = { "bubbles": true, "cancelable": true, "composed": true, "clientX": box.left + box.width / 2, "clientY": box.top + box.height / 2, "button": 0, "detail": detail, "view": view };
-	const hit = hitAt(element);
-	const target = hit !== null && isIn(hit, element) ? hit : element;
+// What holds `element` as it's drawn: the slot it's in, before what it's written in.
+const drawnParent = (element: Element): Element | null => element.assignedSlot ?? composedParent(element);
 
-	for (const type of types) {
-		const event = type.startsWith("pointer") ? new view.PointerEvent(type, { ...init, "pointerType": "mouse", "isPrimary": true }) : new view.MouseEvent(type, init);
-
-		target.dispatchEvent(event);
-
-		if (type === "mousedown" && (element as HTMLElement).focus !== undefined) {
-			((target.closest(FOCUSABLE) ?? element.closest(FOCUSABLE)) as HTMLElement | null)?.focus();
+function focusableAround(element: Element): HTMLElement | null {
+	for (let at: Element | null = element; at !== null; at = drawnParent(at)) {
+		if (at.matches(FOCUSABLE)) {
+			return at as HTMLElement;
 		}
 	}
+
+	return null;
 }
 
 export type MouseButton = "left" | "middle" | "right";
 /** What a mouse does at a point: the button it's about, which are held, and which click of a run of them it is. */
-export interface MouseMove { "type": "move" | "down" | "up" | "wheel"; "x": number; "y": number; "button"?: MouseButton; "held"?: MouseButton[]; "count"?: number; "deltaX"?: number; "deltaY"?: number }
+export interface MouseMove { "type": "move" | "down" | "up" | "wheel"; "x": number; "y": number; "button"?: MouseButton; "held"?: MouseButton[]; "count"?: number; "deltaX"?: number; "deltaY"?: number; "modifiers"?: string[] }
 
 const BUTTONS: Record<MouseButton, { "button": number; "mask": number }> = { "left": { "button": 0, "mask": 1 }, "middle": { "button": 1, "mask": 4 }, "right": { "button": 2, "mask": 2 } };
 // (Windows opens a context menu as the button is let go, others as it goes down)
@@ -329,13 +312,13 @@ function pointIn(frame: Element, x: number, y: number): { "x": number; "y": numb
 type Send = (to: EventTarget, name: string, more?: MouseEventInit) => boolean;
 
 // What sends `document`'s elements a mouse's events as `move` has it, a pointer's too.
-function sender(document: Document, { type, x, y, "button": named = "left", held = [] }: MouseMove): Send {
+function sender(document: Document, { type, x, y, "button": named = "left", held = [], modifiers = [] }: MouseMove): Send {
 	const view = document.defaultView as Window & typeof globalThis;
 	const button = type === "move" ? 0 : BUTTONS[named].button;
 	const buttons = held.reduce((mask, each) => mask | BUTTONS[each].mask, 0);
 
 	return (to, name, more = {}) => {
-		const init = { "bubbles": true, "cancelable": true, "composed": true, "clientX": x, "clientY": y, "button": button, "buttons": buttons, "view": view, ...more };
+		const init = { "bubbles": true, "cancelable": true, "composed": true, "clientX": x, "clientY": y, "button": button, "buttons": buttons, "view": view, ...flagsOf(modifiers), ...more };
 
 		return to.dispatchEvent(name.startsWith("pointer")
 			? new view.PointerEvent(name, { ...init, "button": name === "pointerdown" || name === "pointerup" ? button : -1, "detail": 0, "pointerId": 1, "pointerType": "mouse", "isPrimary": true })
@@ -424,7 +407,7 @@ function mouse(document: Document, move: MouseMove): Outcome {
 		send(target, "pointermove");
 		send(target, "mousemove");
 	} else if (type === "wheel") {
-		const event = new view.WheelEvent("wheel", { "bubbles": true, "cancelable": true, "composed": true, "clientX": x, "clientY": y, "view": view, "deltaX": deltaX, "deltaY": deltaY });
+		const event = new view.WheelEvent("wheel", { "bubbles": true, "cancelable": true, "composed": true, "clientX": x, "clientY": y, "view": view, ...flagsOf(move.modifiers), "deltaX": deltaX, "deltaY": deltaY });
 
 		if (target.dispatchEvent(event)) {
 			scrolledFrom(target, deltaX, deltaY)?.scrollBy({ "left": deltaX, "top": deltaY, "behavior": "instant" });
@@ -434,7 +417,7 @@ function mouse(document: Document, move: MouseMove): Outcome {
 		send(target, "pointerdown");
 
 		if (send(target, "mousedown", { "detail": count })) {
-			const takes = target.closest(FOCUSABLE) as HTMLElement | null;
+			const takes = focusableAround(target);
 
 			// (what can't take the focus loses it for what had it)
 			if (takes === null) {
@@ -473,6 +456,37 @@ function mouse(document: Document, move: MouseMove): Outcome {
 	return { "done": true };
 }
 
+// A pointer gone to `element` and clicked there, as many times as it's asked, with just the keys it's asked with held.
+function pointAt(element: Element, { button = "left", clickCount = 0, held = [], modifiers = held, position }: ClickOptions = {}): void {
+	const document = element.ownerDocument;
+	const at = { ...pointOf(element, position), "button": button, "modifiers": modifiers };
+	const wanted = modifiers.map(modifierOf);
+	const down = held.map(modifierOf);
+	const change = (from: string[], to: string[]): void => {
+		const now = [...from];
+
+		for (const name of from.filter((each) => !to.includes(each))) {
+			now.splice(now.indexOf(name), 1);
+			keyUp(document, keyNamed(name, false)!, now);
+		}
+
+		for (const name of to.filter((each) => !from.includes(each))) {
+			now.push(name);
+			keyDown(document, document, keyNamed(name, false)!, now);
+		}
+	};
+
+	change(down, wanted);
+	mouse(document, { ...at, "type": "move" });
+
+	for (let count = 1; count <= clickCount; count += 1) {
+		mouse(document, { ...at, "type": "down", "held": [button], "count": count });
+		mouse(document, { ...at, "type": "up", "count": count });
+	}
+
+	change(wanted, down);
+}
+
 /** Set a form control's value as typing would, so a framework watching the element sees it: through its prototype's
  *  setter (React tracks the instance's), then input and change. */
 function setValue(element: HTMLInputElement | HTMLTextAreaElement, value: string): void {
@@ -484,34 +498,45 @@ function setValue(element: HTMLInputElement | HTMLTextAreaElement, value: string
 	element.dispatchEvent(new view.Event("change", { "bubbles": true }));
 }
 
-// Text typed over what's selected in a field.
-function insertText(field: HTMLInputElement | HTMLTextAreaElement, text: string): void {
-	const start = field.selectionStart ?? field.value.length;
-	const end = field.selectionEnd ?? field.value.length;
+type Field = HTMLInputElement | HTMLTextAreaElement;
 
-	setValue(field, field.value.slice(0, start) + text + field.value.slice(end));
+// The inputs a key doesn't type into.
+const CLICKED = new Set(["button", "checkbox", "color", "file", "image", "radio", "range", "reset", "submit"]);
 
-	// (an email or number field has no selection to set: it goes on from the end of its value)
-	if (field.selectionStart !== null) {
-		field.setSelectionRange(start + text.length, start + text.length);
+const fieldIn = (element: Element): Field | undefined => (element.tagName === "TEXTAREA" || (element.tagName === "INPUT" && !CLICKED.has((element as HTMLInputElement).type)) ? element as Field : undefined);
+const isTyped = (element: Element): boolean => (fieldIn(element) !== undefined ? !(element as Field).readOnly : (element as HTMLElement).isContentEditable);
+
+// Whether its page lets something be typed, as it's asked before it is.
+const allowed = (element: Element, inputType: string, data: string | null = null): boolean => element.dispatchEvent(new (windowOf(element).InputEvent)("beforeinput", { "bubbles": true, "cancelable": true, "composed": true, "inputType": inputType, "data": data }));
+
+// An edit of the browser's own, at the caret, which its page hears of as it does of a person's: asked first, then told.
+function edited(element: Element, command: string, inputType: string, data: string | null = null): void {
+	if (allowed(element, inputType, data)) {
+		element.ownerDocument.execCommand(command, false, data ?? undefined);
 	}
 }
 
-/** A key as Playwright names it (`Enter`, `a`, `Control+a`, `Shift+Tab`): the key, and its modifiers. */
 /** What's used of an EditContext (not in TypeScript's DOM yet). */
 interface TextContext extends EventTarget { "selectionStart": number; "selectionEnd": number; "updateText": (start: number, end: number, text: string) => void; "updateSelection": (start: number, end: number) => void }
 
+// An EditContext's element (Monaco's) takes its text from the browser, not from key events: what the browser does for a
+// real key, it updates the context's text and tells it.
+function typedInto(context: TextContext, element: Element, text: string): void {
+	const view = windowOf(element) as unknown as { "TextUpdateEvent": new (type: string, init: Record<string, unknown>) => Event } & typeof globalThis;
+	const { "selectionStart": start, "selectionEnd": end } = context;
+	const after = start + text.length;
+
+	if (allowed(element, "insertText", text)) {
+		context.updateText(start, end, text);
+		context.updateSelection(after, after);
+		context.dispatchEvent(new view.TextUpdateEvent("textupdate", { "text": text, "updateRangeStart": start, "updateRangeEnd": end, "selectionStart": after, "selectionEnd": after }));
+	}
+}
+
+const contextOf = (element: Element): TextContext | undefined => (element as HTMLElement & { "editContext"?: TextContext | null }).editContext ?? undefined;
+
 /** Whether `ControlOrMeta` means Meta here, as Playwright's. */
 const onMac = (): boolean => /Mac/u.test(globalThis.navigator?.platform ?? "");
-
-function parseKey(combo: string): { "key": string; "ctrlKey": boolean; "shiftKey": boolean; "altKey": boolean; "metaKey": boolean } {
-	const parts = combo === "+" ? ["+"] : combo.split("+");
-	const last = parts.at(-1) ?? "";
-	const key = last === "Space" ? " " : last;
-	const has = (name: string): boolean => parts.slice(0, -1).includes(name);
-
-	return { "key": key, "ctrlKey": has("Control") || (has("ControlOrMeta") && !onMac()), "shiftKey": has("Shift"), "altKey": has("Alt"), "metaKey": has("Meta") || (has("ControlOrMeta") && onMac()) };
-}
 
 /** What a real key sends for what it types, on a US keyboard as Playwright's: each pair the key's two characters, its `code`
  *  and its legacy `keyCode`. Not the character's own code: 46, `.`'s, is Delete's keyCode, and 34, `"`'s, PageDown's. */
@@ -519,116 +544,392 @@ const PAIRS: [string, string, number][] = [
 	["1!", "Digit1", 49], ["2@", "Digit2", 50], ["3#", "Digit3", 51], ["4$", "Digit4", 52], ["5%", "Digit5", 53],
 	["6^", "Digit6", 54], ["7&", "Digit7", 55], ["8*", "Digit8", 56], ["9(", "Digit9", 57], ["0)", "Digit0", 48],
 	[";:", "Semicolon", 186], ["=+", "Equal", 187], [",<", "Comma", 188], ["-_", "Minus", 189], [".>", "Period", 190], ["/?", "Slash", 191],
-	["`~", "Backquote", 192], ["[{", "BracketLeft", 219], ["\\|", "Backslash", 220], ["]}", "BracketRight", 221], ["'\"", "Quote", 222], [" ", "Space", 32]
+	["`~", "Backquote", 192], ["[{", "BracketLeft", 219], ["\\|", "Backslash", 220], ["]}", "BracketRight", 221], ["'\"", "Quote", 222], [" ", "Space", 32],
+	...Array.from("abcdefghijklmnopqrstuvwxyz", (letter): [string, string, number] => [letter + letter.toUpperCase(), `Key${letter.toUpperCase()}`, letter.toUpperCase().codePointAt(0)!])
 ];
 // (F1 to F12 are 112 to 123)
 const NAMED: Record<string, number> = { "Enter": 13, "Tab": 9, "Escape": 27, "Backspace": 8, "PageUp": 33, "PageDown": 34, "End": 35, "Home": 36, "ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39, "ArrowDown": 40, "Insert": 45, "Delete": 46, ...Object.fromEntries(Array.from({ "length": 12 }, (_, index) => [`F${String(index + 1)}`, 112 + index])) };
+const MODIFIERS = { "Control": { "flag": "ctrlKey", "keyCode": 17 }, "Shift": { "flag": "shiftKey", "keyCode": 16 }, "Alt": { "flag": "altKey", "keyCode": 18 }, "Meta": { "flag": "metaKey", "keyCode": 91 } } as const;
 
-/** The `code` and legacy `keyCode` of `key`, as the key that sends it has them. */
-function keyCodes(key: string): { "code": string; "keyCode": number } {
-	if (key.length !== 1) {
-		return { "code": key, "keyCode": NAMED[key] ?? 0 };
-	}
+type Modifier = keyof typeof MODIFIERS;
 
-	const pair = PAIRS.find(([characters]) => characters.includes(key));
+const modifierOf = (name: string): string => (name === "ControlOrMeta" ? onMac() ? "Meta" : "Control" : name);
 
-	return pair === undefined ? { "code": `Key${key.toUpperCase()}`, "keyCode": key.toUpperCase().codePointAt(0)! } : { "code": pair[1], "keyCode": pair[2] };
+function flagsOf(modifiers: string[] = []): Partial<Record<"ctrlKey" | "shiftKey" | "altKey" | "metaKey", true>> {
+	return Object.fromEntries(modifiers.map((name) => [MODIFIERS[modifierOf(name) as Modifier].flag, true]));
 }
 
-// The inputs a key doesn't type into.
-const CLICKED = new Set(["button", "checkbox", "color", "file", "image", "radio", "range", "reset", "submit"]);
+interface Key { "key": string; "code": string; "keyCode": number; "location": number }
 
-/** Press one key on `element` (focused): keydown, the key's effect unless prevented — a character typed, Backspace,
- *  Enter submitting a field's form or breaking a textarea's line, select-all — then keyup. */
-function pressKey(element: Element, combo: string): void {
-	const view = windowOf(element);
-	// (a line's end is typed with Enter, as Playwright's keyboard has it)
-	const parsed = parseKey(combo === "\n" || combo === "\r" ? "Enter" : combo);
-	// (and the legacy codes a real key sends, which plenty still read: xterm, Monaco)
-	const { code, keyCode } = keyCodes(parsed.key);
-	const init = { ...parsed, "bubbles": true, "cancelable": true, "composed": true, "code": code, "keyCode": keyCode, "which": keyCode, "view": view };
-	const field = element.tagName === "TEXTAREA" || (element.tagName === "INPUT" && !CLICKED.has((element as HTMLInputElement).type)) ? element as HTMLInputElement | HTMLTextAreaElement : undefined;
-	const proceed = element.dispatchEvent(new view.KeyboardEvent("keydown", init));
-	const modified = parsed.ctrlKey || parsed.metaKey || parsed.altKey;
-	// An EditContext's element (Monaco's) takes its text from the browser, not from key events: what the browser does for a
-	// real key, it updates the context's text and tells it.
-	const context = (element as HTMLElement & { "editContext"?: TextContext | null }).editContext;
+// A key by the name Playwright has for it, its character's or its `code`, with Shift held or not; undefined, no key.
+function keyNamed(name: string, shifted: boolean): Key | undefined {
+	const known = modifierOf(name === "\n" || name === "\r" ? "Enter" : name);
 
-	const announced = (inputType: string, data: string | null) => element.dispatchEvent(new view.InputEvent("beforeinput", { "bubbles": true, "cancelable": true, "composed": true, "inputType": inputType, "data": data }));
-
-	if (proceed && context !== undefined && context !== null && parsed.key.length === 1 && !modified && announced("insertText", parsed.key)) {
-		const start = context.selectionStart;
-		const end = context.selectionEnd;
-		const after = start + parsed.key.length;
-
-		context.updateText(start, end, parsed.key);
-		context.updateSelection(after, after);
-		context.dispatchEvent(new (view as unknown as { "TextUpdateEvent": new (type: string, init: Record<string, unknown>) => Event }).TextUpdateEvent("textupdate", { "text": parsed.key, "updateRangeStart": start, "updateRangeEnd": end, "selectionStart": after, "selectionEnd": after }));
-	} else if (proceed && context !== undefined && context !== null && parsed.key === "Enter" && !modified) {
-		announced("insertParagraph", null);
+	if (known in MODIFIERS) {
+		return { "key": known, "code": `${known}Left`, "keyCode": MODIFIERS[known as Modifier].keyCode, "location": 1 };
 	}
 
-	if (proceed && field !== undefined) {
-		const start = field.selectionStart ?? field.value.length;
-		const end = field.selectionEnd ?? field.value.length;
-		// (an email or number field has no selection to set: it goes on from the end of its value)
-		const select = (at: number): void => {
-			if (field.selectionStart !== null) {
-				field.setSelectionRange(at, at);
-			}
-		};
-
-		if (parsed.key.length === 1 && !modified) {
-			if (element.dispatchEvent(new view.KeyboardEvent("keypress", { ...init, "keyCode": parsed.key.codePointAt(0)!, "charCode": parsed.key.codePointAt(0)!, "which": parsed.key.codePointAt(0)! }))) {
-				insertText(field, parsed.key);
-			}
-		} else if (parsed.key === "Backspace") {
-			const from = start === end ? Math.max(0, start - 1) : start;
-
-			setValue(field, field.value.slice(0, from) + field.value.slice(end));
-			select(from);
-		} else if (parsed.key === "Enter") {
-			if (field.tagName === "TEXTAREA") {
-				setValue(field, field.value.slice(0, start) + "\n" + field.value.slice(end));
-			} else {
-				field.form?.requestSubmit();
-			}
-		} else if (parsed.key.toLowerCase() === "a" && (parsed.ctrlKey || parsed.metaKey)) {
-			field.select();
-		}
-	} else if (proceed && parsed.key === "Enter" && ["BUTTON", "A"].includes(element.tagName)) {
-		(element as HTMLElement).click();
+	if (known in NAMED) {
+		return { "key": known, "code": known, "keyCode": NAMED[known], "location": 0 };
 	}
 
-	// (a button is clicked as Space is let go)
-	if (element.dispatchEvent(new view.KeyboardEvent("keyup", init)) && proceed && parsed.key === " " && (element.tagName === "BUTTON" || (element.tagName === "INPUT" && CLICKED.has((element as HTMLInputElement).type)))) {
-		(element as HTMLElement).click();
+	const [characters, code, keyCode] = PAIRS.find((pair) => pair[1] === known || (known.length === 1 && pair[0].includes(known))) ?? [];
+
+	if (characters === undefined) {
+		// (one no key types is typed all the same)
+		return known.length === 1 ? { "key": known, "code": "", "keyCode": 0, "location": 0 } : undefined;
+	}
+
+	return { "key": known.length === 1 ? known : shifted ? characters.at(-1)! : characters[0], "code": code, "keyCode": keyCode, "location": 0 };
+}
+
+type Direction = "backward" | "forward";
+
+// How far a key moves the caret, and with Control (Alt or Meta on a Mac) held.
+const CARET: Record<string, [Direction, string, string]> = {
+	"ArrowLeft": ["backward", "character", "word"],
+	"ArrowRight": ["forward", "character", "word"],
+	"ArrowUp": ["backward", "line", "paragraph"],
+	"ArrowDown": ["forward", "line", "paragraph"],
+	"Home": ["backward", "lineboundary", "documentboundary"],
+	"End": ["forward", "lineboundary", "documentboundary"],
+	"PageUp": ["backward", "line", "line"],
+	"PageDown": ["forward", "line", "line"]
+};
+
+// How far a key scrolls what isn't typed into, in px, or as a share of what's in view.
+const SCROLLS: Record<string, (view: Element) => [number, number]> = {
+	"ArrowLeft": () => [-40, 0],
+	"ArrowRight": () => [40, 0],
+	"ArrowUp": () => [0, -40],
+	"ArrowDown": () => [0, 40],
+	"Home": ({ scrollHeight }) => [0, -scrollHeight],
+	"End": ({ scrollHeight }) => [0, scrollHeight],
+	"PageUp": ({ clientHeight }) => [0, -clientHeight * 0.875],
+	"PageDown": ({ clientHeight }) => [0, clientHeight * 0.875],
+	" ": ({ clientHeight }) => [0, clientHeight * 0.875]
+};
+
+function moveCaret(element: Element, key: string, { shiftKey, ctrlKey, altKey, metaKey }: KeyboardEventInit): void {
+	const [direction, step, further] = CARET[key];
+	const page = key.startsWith("Page") ? Math.max(1, Math.floor(element.clientHeight / (Number.parseFloat(windowOf(element).getComputedStyle(element).lineHeight) || 16)) - 1) : 1;
+
+	for (let count = 0; count < page; count += 1) {
+		element.ownerDocument.getSelection()?.modify(shiftKey === true ? "extend" : "move", direction, onMac() && metaKey === true ? "lineboundary" : (onMac() ? altKey : ctrlKey) === true ? further : step);
 	}
 }
 
-// The keys held for `combo`, each with what a real one sends.
-const HELD = [["ctrlKey", "Control", 17], ["shiftKey", "Shift", 16], ["altKey", "Alt", 18], ["metaKey", "Meta", 91]] as const;
-
-// One key, its modifiers put down before it and let go after, as a keyboard sends them.
-function press(element: Element, combo: string): void {
+// The next option, radio or step a key goes to, told as a person's choice is; false where the key does nothing of the kind.
+function chosenBy(element: Element, key: string): boolean {
 	const view = windowOf(element);
-	const parsed = parseKey(combo === "\n" || combo === "\r" ? "Enter" : combo);
-	const held = HELD.filter(([flag]) => parsed[flag]);
-	const send = (type: string, [, key, keyCode]: typeof HELD[number], down: readonly (typeof HELD[number])[]): void => {
-		const to = innermost(element.ownerDocument.activeElement) ?? element;
-
-		to.dispatchEvent(new view.KeyboardEvent(type, { "bubbles": true, "cancelable": true, "composed": true, "view": view, "key": key, "code": `${key}Left`, "keyCode": keyCode, "which": keyCode, "location": 1, ...Object.fromEntries(down.map(([flag]) => [flag, true])) }));
+	const by = key === "ArrowDown" || key === "ArrowRight" ? 1 : key === "ArrowUp" || key === "ArrowLeft" ? -1 : 0;
+	const told = (): void => {
+		element.dispatchEvent(new view.Event("input", { "bubbles": true, "composed": true }));
+		element.dispatchEvent(new view.Event("change", { "bubbles": true }));
 	};
 
-	for (const [index, each] of held.entries()) {
-		send("keydown", each, held.slice(0, index + 1));
+	if (element.tagName === "SELECT") {
+		const select = element as HTMLSelectElement;
+		const options = Array.from(select.options).filter((option) => !option.disabled);
+		const at = key === "Home" ? 0 : key === "End" ? options.length - 1 : options.indexOf(select.options[select.selectedIndex]) + by;
+
+		if ((by === 0 && key !== "Home" && key !== "End") || options[at] === undefined) {
+			return by !== 0;
+		}
+
+		if (options[at].index !== select.selectedIndex) {
+			select.selectedIndex = options[at].index;
+			told();
+		}
+
+		return true;
 	}
 
-	pressKey(element, combo);
+	const input = element as HTMLInputElement;
 
-	for (const [index, each] of [...held.entries()].reverse()) {
-		send("keyup", each, held.slice(0, index));
+	if (element.tagName !== "INPUT" || by === 0) {
+		return false;
 	}
+
+	if (input.type === "radio") {
+		const group = Array.from((input.getRootNode() as Document).querySelectorAll<HTMLInputElement>("input[type=radio]")).filter((each) => each === input || (input.name !== "" && each.name === input.name && each.form === input.form && !each.disabled));
+		const next = group[(group.indexOf(input) + by + group.length) % group.length];
+
+		if (next !== input) {
+			next.focus();
+			next.click();
+		}
+
+		return true;
+	}
+
+	if (input.type === "range" || (input.type === "number" && key !== "ArrowLeft" && key !== "ArrowRight" && !input.readOnly)) {
+		const before = input.value;
+
+		// (up is more, whichever way an arrow to the side goes)
+		if (key === "ArrowUp" || key === "ArrowRight") {
+			input.stepUp();
+		} else {
+			input.stepDown();
+		}
+
+		const after = input.value;
+
+		if (after !== before && input.type === "number") {
+			input.value = before;
+			input.value = allowed(input, "insertText", after) ? after : before;
+		}
+
+		if (input.value !== before) {
+			told();
+		}
+
+		return true;
+	}
+
+	return false;
+}
+
+// A field's Enter: its form's own button clicked, or the form sent if it has none and no other field to fill.
+function submitFrom(field: Element): void {
+	const { form } = field as HTMLInputElement;
+	const button = Array.from(form?.elements ?? []).find((each) => (each as HTMLButtonElement).type === "submit" || (each as HTMLInputElement).type === "image") as HTMLButtonElement | undefined;
+
+	if (button !== undefined) {
+		button.click();
+	} else if (Array.from(form?.elements ?? []).filter((each) => each.tagName === "INPUT" && fieldIn(each) !== undefined).length === 1) {
+		form?.requestSubmit();
+	}
+}
+
+// What Tab goes through among `elements` and what's in them, in its order: those with a tabindex of their own first, by
+// it, then the rest as they're written. A frame's page, a shadow root and a slot each have an order of their own, in the
+// place of what holds them.
+function tabbable(elements: Element[]): HTMLElement[] {
+	const stopsIn = (each: Element[]): { "index": number; "stops": HTMLElement[] }[] => each.filter((element) => !(element as HTMLElement).inert).flatMap((element) => {
+		const index = Math.max(0, (element as HTMLElement).tabIndex ?? 0) || Infinity;
+		const assigned = element.tagName === "SLOT" ? (element as HTMLSlotElement).assignedElements() : [];
+		const own = frameIn(element)?.children ?? element.shadowRoot?.children ?? (assigned.length > 0 ? assigned : undefined);
+
+		if (own !== undefined) {
+			const stops = tabbable(Array.from(own));
+
+			return [{ "index": index, "stops": element.tagName !== "IFRAME" && isStop(element, stops) ? [element as HTMLElement, ...stops] : stops }];
+		}
+
+		const within = stopsIn(Array.from(element.children));
+
+		return isStop(element, within.flatMap(({ stops }) => stops)) ? [{ "index": index, "stops": [element as HTMLElement] }, ...within] : within;
+	});
+
+	return stopsIn(elements).toSorted((one, other) => (one.index === other.index ? 0 : one.index - other.index)).flatMap(({ stops }) => stops);
+}
+
+function isStop(element: Element, within: HTMLElement[]): boolean {
+	const { tabIndex } = element as HTMLElement;
+	const view = windowOf(element);
+
+	if (tabIndex < 0 && !element.hasAttribute("tabindex")) {
+		// (what scrolls is a stop of its own, with none in it)
+		const { overflowX, overflowY } = view.getComputedStyle(element);
+		const scrolls = (overflow: string, by: number): boolean => by > 0 && (overflow === "auto" || overflow === "scroll");
+
+		return within.length === 0 && (scrolls(overflowY, element.scrollHeight - element.clientHeight) || scrolls(overflowX, element.scrollWidth - element.clientWidth)) && element !== element.ownerDocument.body && isVisible(element);
+	}
+
+	if (tabIndex < 0 || !isVisible(element) || isDisabled(element) || element.shadowRoot?.delegatesFocus === true) {
+		return false;
+	}
+
+	const { type, name, form, checked } = element as HTMLInputElement;
+
+	// (a group of radios is one stop: the one that's chosen, or the first)
+	if (element.tagName !== "INPUT" || type !== "radio" || name === "" || checked) {
+		return true;
+	}
+
+	const group = Array.from((element.getRootNode() as Document).querySelectorAll<HTMLInputElement>("input[type=radio]")).filter((each) => each.name === name && each.form === form);
+
+	return group.every((each) => !each.checked) && group[0] === element;
+}
+
+// The focus moved on by Tab, through the frames of the page that's driven, `top`, and past its end to nothing, as it goes
+// to a browser's own buttons.
+function tabbed(top: Document, element: Element, by: number): void {
+	const stops = tabbable([top.documentElement]);
+	const nowhere = element === element.ownerDocument.body || element === element.ownerDocument.documentElement;
+	const own = stops.indexOf(element as HTMLElement);
+	// (from what's no stop itself, to the next after it)
+	const after = stops.findIndex((stop) => stop.ownerDocument === element.ownerDocument && (element.compareDocumentPosition(stop) & 4) !== 0);
+	const next = nowhere ? stops.at(by > 0 ? 0 : -1) : own !== -1 ? stops[own + by] : by > 0 ? stops[after] : stops.at(after === -1 ? -1 : after - 1);
+
+	if (next === undefined) {
+		(element as HTMLElement).blur();
+	} else {
+		if (next.ownerDocument !== element.ownerDocument) {
+			(element as HTMLElement).blur();
+		}
+
+		next.focus({ "focusVisible": true } as FocusOptions);
+		(fieldIn(next) as HTMLInputElement | undefined)?.select();
+	}
+}
+
+// What a key does where the focus is, once its page has let it, as a browser does it.
+function does(top: Document, element: Element, key: string, init: KeyboardEventInit): void {
+	const { ctrlKey, metaKey, altKey, shiftKey } = init;
+	const modified = ctrlKey === true || metaKey === true || altKey === true;
+	const command = (onMac() ? metaKey : ctrlKey) === true && altKey !== true;
+	const context = contextOf(element);
+	const typed = isTyped(element);
+	const view = windowOf(element);
+
+	if (key === "Tab") {
+		if (!modified) {
+			tabbed(top, element, shiftKey === true ? -1 : 1);
+		}
+
+		return;
+	}
+
+	if ((key.length === 1 || key === "Enter") && !modified) {
+		const character = key === "Enter" ? 13 : key.codePointAt(0);
+
+		if (!element.dispatchEvent(new view.KeyboardEvent("keypress", { ...init, "keyCode": character, "charCode": character, "which": character }))) {
+			return;
+		}
+	}
+
+	if (context !== undefined) {
+		if (key.length === 1 && !modified) {
+			typedInto(context, element, key);
+		} else if (key === "Enter" && !modified) {
+			allowed(element, "insertParagraph");
+		}
+	} else if (key === "Enter") {
+		if (element.tagName === "INPUT") {
+			if (fieldIn(element) === undefined || allowed(element, "insertLineBreak")) {
+				submitFrom(element);
+			}
+		} else if (["BUTTON", "A", "SUMMARY"].includes(element.tagName)) {
+			(element as HTMLElement).click();
+		} else if (typed) {
+			edited(element, element.tagName === "TEXTAREA" || shiftKey === true ? "insertLineBreak" : "insertParagraph", element.tagName === "TEXTAREA" || shiftKey === true ? "insertLineBreak" : "insertParagraph");
+		}
+	} else if (command && key.toLowerCase() === "a") {
+		element.ownerDocument.execCommand("selectAll");
+	} else if (typed && command && key.toLowerCase() === "z") {
+		edited(element, shiftKey === true ? "redo" : "undo", shiftKey === true ? "historyRedo" : "historyUndo");
+	} else if (typed && command && key.toLowerCase() === "y") {
+		edited(element, "redo", "historyRedo");
+	} else if ((typed || fieldIn(element) !== undefined) && key.length === 1 && !modified) {
+		edited(element, "insertText", "insertText", key);
+	} else if (typed && (key === "Backspace" || key === "Delete")) {
+		const back = key === "Backspace";
+		const word = (onMac() ? altKey : ctrlKey) === true;
+
+		if (word && (fieldIn(element) === undefined ? element.ownerDocument.getSelection()?.isCollapsed : fieldIn(element)?.selectionStart === fieldIn(element)?.selectionEnd) === true) {
+			element.ownerDocument.getSelection()?.modify("extend", back ? "backward" : "forward", "word");
+		}
+
+		edited(element, back ? "delete" : "forwardDelete", `delete${word ? "Word" : "Content"}${back ? "Backward" : "Forward"}`);
+	} else if (chosenBy(element, key)) {
+		// (a control's own)
+	} else if (key in CARET && (fieldIn(element) !== undefined || typed)) {
+		moveCaret(element, key, init);
+	} else if (key === "Escape") {
+		(Array.from(element.ownerDocument.querySelectorAll<HTMLDialogElement>("dialog:modal")).at(-1) as HTMLDialogElement & { "requestClose"?: () => void } | undefined)?.requestClose?.();
+	} else if (key in SCROLLS && !modified && !isClicked(element)) {
+		const [left, top] = SCROLLS[key](element.ownerDocument.scrollingElement ?? element);
+		const sign = key === " " && shiftKey === true ? -1 : 1;
+
+		scrolledFrom(element, left, top * sign)?.scrollBy({ "left": left, "top": top * sign, "behavior": "instant" });
+	}
+}
+
+// (what's clicked as Space is let go)
+const isClicked = (element: Element): boolean => element.tagName === "BUTTON" || element.tagName === "SUMMARY" || (element.tagName === "INPUT" && CLICKED.has((element as HTMLInputElement).type));
+
+// Whether a page let the last key put down do what it does.
+const proceeded = new WeakMap<Document, boolean>();
+
+function keyEvent(document: Document, type: "keydown" | "keyup", { key, code, keyCode, location }: Key, modifiers: string[], repeat: boolean): { "element": Element; "init": KeyboardEventInit; "proceeds": boolean } {
+	const element = focused(document);
+	const view = windowOf(element);
+	const init = { "key": key, "bubbles": true, "cancelable": true, "composed": true, "code": code, "keyCode": keyCode, "which": keyCode, "location": location, "repeat": repeat, "view": view, "ctrlKey": false, "shiftKey": false, "altKey": false, "metaKey": false, ...flagsOf(modifiers) };
+
+	return { "element": element, "init": init, "proceeds": element.dispatchEvent(new view.KeyboardEvent(type, init)) };
+}
+
+function keyDown(top: Document, document: Document, key: Key, modifiers: string[], repeat = false): void {
+	const { element, init, proceeds } = keyEvent(document, "keydown", key, modifiers, repeat);
+
+	proceeded.set(document, proceeds);
+
+	if (proceeds) {
+		does(top, element, key.key, init);
+	}
+}
+
+function keyUp(document: Document, key: Key, modifiers: string[]): void {
+	const { element, proceeds } = keyEvent(document, "keyup", key, modifiers, false);
+
+	if (proceeds && key.key === " " && proceeded.get(document) === true && isClicked(element)) {
+		(element as HTMLElement).click();
+	}
+}
+
+// What `page.keyboard` asks, on what has the focus, with the modifiers its page holds: keys pressed, put down or let go,
+// each with those of its own (`Control+Shift+a`), and text typed, a key at a time, or put in whole.
+function keyboard(top: Document, document: Document, [call, text, holding, repeat]: ["press" | "type" | "insertText" | "down" | "up", string, string[], boolean?]): Outcome {
+	if (call === "insertText") {
+		const element = focused(document);
+		const context = contextOf(element);
+
+		if (context === undefined) {
+			edited(element, "insertText", "insertText", text);
+		} else {
+			typedInto(context, element, text);
+		}
+
+		return { "done": true };
+	}
+
+	for (const combo of call === "type" ? [...text] : [text]) {
+		const names = combo === "+" || call !== "press" ? [combo] : combo.replace(/\+\+$/u, "+Equal").split("+");
+		const own = names.slice(0, -1).map(modifierOf);
+		const held = [...holding];
+		const key = keyNamed(names.at(-1) ?? "", [...held, ...own].includes("Shift"));
+		const unknown = own.find((name) => !(name in MODIFIERS)) ?? (key === undefined ? names.at(-1) : undefined);
+
+		if (key === undefined || unknown !== undefined) {
+			return { "error": `Unknown key: "${String(unknown)}"` };
+		}
+
+		if (call === "up") {
+			keyUp(document, key, held);
+
+			continue;
+		}
+
+		for (const name of own) {
+			held.push(name);
+			keyDown(top, document, keyNamed(name, false)!, held);
+		}
+
+		keyDown(top, document, key, held, repeat);
+
+		if (call !== "down") {
+			keyUp(document, key, held);
+
+			for (const name of own.toReversed()) {
+				held.splice(held.lastIndexOf(name), 1);
+				keyUp(document, keyNamed(name, false)!, held);
+			}
+		}
+	}
+
+	return { "done": true };
 }
 
 // What has the focus, into the frame it's in.
@@ -797,23 +1098,7 @@ export function run(document: Document, op: Op): Outcome {
 	}
 
 	if (op.action === "keyboard") {
-		const [call, text] = op.args as [string, string];
-
-		if (call === "insertText") {
-			const element = focused(document);
-
-			if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") {
-				insertText(element as HTMLInputElement, text);
-			} else {
-				element.ownerDocument.execCommand("insertText", false, text);
-			}
-		} else {
-			for (const key of call === "press" ? [text] : [...text]) {
-				press(focused(document), key);
-			}
-		}
-
-		return { "done": true };
+		return keyboard(document, document, op.args as Parameters<typeof keyboard>[2]);
 	}
 
 	const found = resolve(document, op.steps);
@@ -899,7 +1184,7 @@ export function run(document: Document, op: Op): Outcome {
 	}
 
 	if (POINTER_ACTIONS.has(op.action) && op.force !== true) {
-		const why = notActionable(element, op.action !== "hover");
+		const why = notActionable(element, op.action !== "hover", (args[0] as ClickOptions | undefined)?.position);
 
 		if (why !== undefined) {
 			return { "done": false, "why": why };
@@ -907,15 +1192,9 @@ export function run(document: Document, op: Op): Outcome {
 	}
 
 	switch (op.action) {
-		case "click": pointer(element, ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]); return { "done": true };
-		case "dblclick": {
-			pointer(element, ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]);
-			pointer(element, ["pointerdown", "mousedown", "pointerup", "mouseup", "click"], 2);
-			pointer(element, ["dblclick"], 2);
-
-			return { "done": true };
-		}
-		case "hover": pointer(element, ["pointerover", "pointerenter", "mouseover", "mouseenter", "pointermove", "mousemove"]); return { "done": true };
+		case "click": pointAt(element, { "clickCount": 1, ...args[0] as ClickOptions }); return { "done": true };
+		case "dblclick": pointAt(element, { ...args[0] as ClickOptions, "clickCount": 2 }); return { "done": true };
+		case "hover": pointAt(element, args[0] as ClickOptions); return { "done": true };
 		case "check":
 		case "uncheck": {
 			const want = op.action === "check";
@@ -926,7 +1205,7 @@ export function run(document: Document, op: Op): Outcome {
 			}
 
 			if (before !== want) {
-				pointer(element, ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]);
+				pointAt(element, { "clickCount": 1 });
 			}
 
 			return checkedOf(element) === want ? { "done": true } : { "error": `clicking ${describe(element)} didn't ${op.action} it` };
@@ -967,11 +1246,7 @@ export function run(document: Document, op: Op): Outcome {
 		case "pressSequentially": {
 			(element as HTMLElement).focus();
 
-			for (const key of op.action === "press" ? [String(args[0])] : [...String(args[0])]) {
-				press(element, key);
-			}
-
-			return { "done": true };
+			return keyboard(document, element.ownerDocument, [op.action === "press" ? "press" : "type", String(args[0]), args[1] as string[]]);
 		}
 		case "selectOption": {
 			if (op.force !== true && (!isVisible(element) || isDisabled(element))) {

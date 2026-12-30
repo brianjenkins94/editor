@@ -2,6 +2,7 @@
 import type { AppWindow } from "@brianjenkins94/app-window";
 import type { BrowserFrame } from "@brianjenkins94/browser-frame";
 import type { Hub } from "@brianjenkins94/hub";
+import type { Size } from "@brianjenkins94/playwright";
 import type { ShellFeature } from "./feature";
 import type { PreviewAsk } from "./preview-ask";
 import type { DevtoolsPanel } from "./preview-devtools";
@@ -24,7 +25,7 @@ import "theme/components/button";
 import "theme/components/input";
 
 export interface PlaywrightCall {
-	"call": "run" | "goto" | "reload" | "url" | "title" | "release" | "fetch" | "evaluate" | "errors" | "emulate" | "routes" | "routed" | "answer";
+	"call": "run" | "goto" | "reload" | "title" | "release" | "fetch" | "evaluate" | "errors" | "emulate" | "routes" | "routed" | "answer";
 	"args"?: unknown[];
 	"page"?: string;
 }
@@ -98,6 +99,50 @@ function shownAt({ page }: BrowserFrame): string | undefined {
 		: virtual.rest;
 
 	return `localhost:${String(virtual.port)}${path}${at.search}${at.hash}`;
+}
+
+// Where a test's page is, as the test has it: at localhost, for one a run serves. (its history can have moved it out of
+// where its server's pages are, though it's still one of them)
+function addressIn(page: Window): string {
+	const { href, pathname, search, hash } = page.location;
+	const virtual = parseVirtual(pathname);
+	const loaded = page.performance.getEntriesByType("navigation")[0]?.name ?? "";
+	const port = virtual?.port ?? (URL.canParse(loaded) ? parseVirtual(new URL(loaded).pathname)?.port : undefined);
+	const path = virtual === undefined
+		? pathname
+		: virtual.rest;
+
+	return port === undefined
+		? href
+		: new URL(path + search + hash, `http://localhost:${String(port)}`).href;
+}
+
+// A test's page as it asked to be: light or dark, and laid out at a size of its own, made smaller to fit its window.
+function emulate(frame: HTMLIFrameElement, scheme: string, size: Size | null): void {
+	const { style, "parentElement": within } = frame;
+	const beside = [...within.children].filter((each) => each !== frame).reduce((sum, each) => sum + (each as HTMLElement).offsetHeight, 0);
+	const scale = size === null
+		? 1
+		: Math.min(1, within.clientWidth / size.width, (within.clientHeight - beside) / size.height);
+	const px = (length: number): string => (size === null
+		? ""
+		: `${String(length)}px`);
+
+	/* eslint-disable webawesome/no-inline-styles -- what a Playwright page is given, not themeable chrome: the frame's color-scheme is what its prefers-color-scheme follows, and its size is its viewport's */
+	style.colorScheme = scheme;
+	style.flex = size === null
+		? ""
+		: "none";
+	style.width = px(size?.width);
+	style.height = px(size?.height);
+	style.transformOrigin = "0 0";
+	style.transform = scale === 1
+		? ""
+		: `scale(${String(scale)})`;
+	// (what it takes up is what's seen of it)
+	style.marginInlineEnd = px(size?.width * (scale - 1));
+	style.marginBlockEnd = px(size?.height * (scale - 1));
+	/* eslint-enable webawesome/no-inline-styles */
 }
 
 function framesUnder(root: Window): Window[] {
@@ -511,9 +556,65 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 	};
 
 	const schemes = new Map<string, string>();
-	const emulateScheme = (frame: HTMLIFrameElement, scheme: string): void => {
-		// eslint-disable-next-line webawesome/no-inline-styles -- a Playwright page's colorScheme: the frame's color-scheme is what its prefers-color-scheme follows, not themeable chrome
-		frame.style.colorScheme = scheme;
+	const sizes = new Map<string, Size | null>();
+	const emulating = new Map<string, ResizeObserver>();
+	const emulateIn = (page: string, frame: HTMLIFrameElement): void => {
+		const apply = (): void => {
+			emulate(frame, schemes.get(page) ?? "", sizes.get(page) ?? null);
+		};
+
+		apply();
+
+		if (!emulating.has(page)) {
+			const observer = new ResizeObserver(apply);
+
+			observer.observe(frame.parentElement);
+			emulating.set(page, observer);
+		}
+	};
+
+	// A page's address, said to its run whenever it's another: as it's asked something, as a page loads, and as its history moves.
+	const addresses = new Map<string, string>();
+	const following = new Map<string, { "frame": HTMLIFrameElement; "stop": () => void }>();
+	const sayAddress = (page: string, frame: HTMLIFrameElement): void => {
+		// (one of another site's can't be read)
+		const address = frame.contentDocument === null
+			? frame.src
+			: addressIn(frame.contentWindow);
+
+		if (addresses.get(page) !== address) {
+			addresses.set(page, address);
+			hub.publish(`playwright.at.${page}`, address);
+		}
+	};
+	const followAddress = (page: string, frame: HTMLIFrameElement): void => {
+		if (following.get(page)?.frame === frame) {
+			return;
+		}
+
+		const said = (): void => {
+			sayAddress(page, frame);
+		};
+		const loaded = (): void => {
+			said();
+			(frame.contentWindow as Window & { "navigation"?: EventTarget }).navigation?.addEventListener("currententrychange", said);
+		};
+
+		// (another window than it had, if a person closed that)
+		emulating.get(page)?.disconnect();
+		emulating.delete(page);
+		following.get(page)?.stop();
+		following.set(page, {
+			"frame": frame,
+			"stop": () => {
+				frame.removeEventListener("load", loaded);
+			}
+		});
+		frame.addEventListener("load", loaded);
+
+		if (frame.contentDocument !== null) {
+			loaded();
+		}
 	};
 
 	const routes = installPreviewRoutes(hub, (page) => claimed.get(page)?.querySelector("iframe")?.contentWindow);
@@ -525,6 +626,12 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 
 		schemes.delete(page);
 		claimed.delete(page);
+		sizes.delete(page);
+		emulating.get(page)?.disconnect();
+		emulating.delete(page);
+		addresses.delete(page);
+		following.get(page)?.stop();
+		following.delete(page);
 
 		if (element === undefined || !openedForPage.delete(element)) {
 			return;
@@ -587,14 +694,19 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		}
 
 		if (call === "emulate") {
-			const [{ colorScheme }] = given as [{ "colorScheme"?: "light" | "dark" | null }];
-
-			schemes.set(asking, colorScheme ?? "");
-
+			const [asked] = given as [{ "colorScheme"?: "light" | "dark" | null; "viewport"?: Size | null }];
 			const frame = claimed.get(asking)?.querySelector("iframe");
 
+			if (asked.colorScheme !== undefined) {
+				schemes.set(asking, asked.colorScheme ?? "");
+			}
+
+			if (asked.viewport !== undefined) {
+				sizes.set(asking, asked.viewport);
+			}
+
 			if (frame !== null && frame !== undefined) {
-				emulateScheme(frame, colorScheme ?? "");
+				emulateIn(asking, frame);
 			}
 
 			return undefined;
@@ -609,10 +721,16 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			throw new Error("The run this page belongs to has stopped.");
 		}
 
-		const frame = windowOf(asking, opening)?.querySelector("iframe");
+		const element = windowOf(asking, opening);
+		const frame = element?.querySelector("iframe");
 
-		if (frame !== null && frame !== undefined && schemes.has(asking)) {
-			emulateScheme(frame, schemes.get(asking) ?? "");
+		if (frame !== null && frame !== undefined) {
+			followAddress(asking, frame);
+
+			// (a window a person has open is as they have it)
+			if (!emulating.has(asking) && openedForPage.has(element)) {
+				emulateIn(asking, frame);
+			}
 		}
 
 		const page = frame?.contentWindow;
@@ -630,7 +748,14 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			? [await reached(String(given[0]))]
 			: given;
 
-		return (driver[call] as (...rest: unknown[]) => Promise<unknown>)(...sent);
+		try {
+			return await (driver[call] as (...rest: unknown[]) => Promise<unknown>)(...sent);
+		} finally {
+			// (before its answer, so a test asks its page where it is as soon as it's gone)
+			if (claimed.has(asking) && frame.isConnected) {
+				sayAddress(asking, frame);
+			}
+		}
 	});
 }
 

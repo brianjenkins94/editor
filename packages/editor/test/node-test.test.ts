@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import * as path from "node:path";
 import { test } from "node:test";
+import * as url from "node:url";
 import * as fs from "@brianjenkins94/util/fs";
 
 // What `body` (tests declared with `test` from the editor's node:test, or with `node`, Node's own, or with `playwright`, the
@@ -19,9 +20,9 @@ async function ran(body, { node = false, playwright = false, flags = [], files =
 		// module of its own, imported first, as imports run before the code around them)
 		await fs.copyFile(new URL("../../almostnode/node-test.ts", import.meta.url), path.join(folder, "node-test.ts"));
 		await fs.writeFile(path.join(folder, "playwright-test.ts"), fs.readFileSync(new URL("../../playwright/src/playwright-test.ts", import.meta.url)).replace("from \"node:test\"", "from \"./node-test.ts\""));
-		await fs.writeFile(path.join(folder, "host.mjs"), "globalThis.__editorPlaywright = { \"page\": () => ({}), \"release\": async () => {} };\n");
+		await fs.writeFile(path.join(folder, "host.mjs"), "globalThis.__editorPlaywright = { \"page\": () => ({}), \"release\": async () => {}, \"devices\": { \"iPhone 13\": { \"viewport\": { \"width\": 390 } } } };\n");
 		await fs.writeFile(path.join(folder, "tests.mjs"), playwright
-			? `import "./host.mjs";\nimport { test } from "./playwright-test.ts";\n${body}\n`
+			? `import "./host.mjs";\nimport { devices, test } from "./playwright-test.ts";\n${body}\n`
 			: `import test from ${JSON.stringify(node ? "node:test" : "./node-test.ts")};\n${body}\n`);
 
 		for (const [name, text] of Object.entries(files)) {
@@ -56,20 +57,80 @@ test("a test's timeout fails it as node's does when it hasn't settled in time; o
 	assert.match(printed, /ℹ pass 2\nℹ fail 1/u, printed);
 });
 
-test("@playwright/test's setTimeout fails a test that hasn't settled in time, set in it or before it, three times as long if it's slow; a test with none waits", async () => {
-	const { printed } = await ran([
-		"test(\"never settles\", async () => { test.setTimeout(30); await new Promise(() => {}); });",
-		"test(\"settles\", async () => { await new Promise((resolve) => { setTimeout(resolve, 60); }); });",
-		"test(\"is slow\", async () => { test.setTimeout(400); test.slow(); await new Promise((resolve) => { setTimeout(resolve, 600); }); });",
-		"test.setTimeout(40);",
-		"test(\"after a timeout set\", async () => { await new Promise(() => {}); });"
-	].join("\n"), { "playwright": true });
+// Specs whose tests end as they do under Playwright's own runner: what a describe gives its tests, wherever in it that's
+// written, and which of them run.
+const SPECS = {
+	"scopes": `
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const same = (one, other) => { if (one !== other) { throw new Error(one + " isn't " + other); } };
 
-	assert.match(printed, /✖ never settles\n\s+(?:\S.*)?Test timeout of 30ms exceeded\./u, printed);
-	assert.match(printed, /✔ settles/u, printed);
-	assert.match(printed, /✔ is slow/u, printed);
-	assert.match(printed, /✖ after a timeout set\n\s+(?:\S.*)?Test timeout of 40ms exceeded\./u, printed);
+test("in its file's time", async () => { await wait(200); });
+test.setTimeout(60);
+test("never settles", async () => { await new Promise(() => {}); });
+test("sets its own", async () => { test.setTimeout(500); await wait(100); });
+test("is slow", async () => { test.setTimeout(200); test.slow(); await wait(300); });
+test.describe("longer", () => { test("settles", async () => { await wait(100); }); test.describe.configure({ "timeout": 1000 }); });
+test.describe("dark", () => {
+	test("uses", ({ colorScheme, baseURL }) => { same([colorScheme, baseURL].join(" "), "dark http://a/"); });
+	test.use({ "colorScheme": "dark" });
+	test.describe("in it", () => { test.use({ "baseURL": "http://b/" }); test("uses both", ({ colorScheme, baseURL }) => { same([colorScheme, baseURL].join(" "), "dark http://b/"); }); });
+	test("isn't its describe's", ({ baseURL }) => { same(baseURL, "http://a/"); });
 });
+test("isn't dark", ({ colorScheme }) => { same(colorScheme, "light"); });
+test.describe.serial("one after another", () => {
+	let hooks = 0;
+	test.beforeEach(() => { hooks += 1; });
+	test("first", () => {});
+	test("second", () => { throw new Error("it fails"); });
+	test("third", () => {});
+	test.afterAll(() => { same(hooks, 2); });
+});
+test.describe("each on its own", () => { test("fails", () => { throw new Error("it fails"); }); test("runs all the same", () => {}); });
+test.describe("skipped", { "tag": "@later" }, () => { test("not run", () => { throw new Error("it ran"); }); test.skip(({ browserName }) => browserName === "chromium", "not in this one"); });
+test.describe(() => { let ready = false; test.beforeEach(() => { ready = true; }); test("in a describe with no name", () => { same(ready, true); }); });
+test("a phone's", () => { same(devices["iPhone 13"].viewport.width, 390); });
+`,
+	"only": `
+test("not one of them", () => { throw new Error("it ran"); });
+test.only("one", () => {});
+test.describe("some", () => { test("not this", () => { throw new Error("it ran"); }); test.only("this", () => {}); });
+test.describe.only("all of these", () => { test("a", () => {}); test("b", () => {}); });
+`
+};
+
+// Each test's title, last of its describes', and how it ended, by Playwright's own runner.
+async function ranByPlaywright(body: string): Promise<string[]> {
+	// (in this package, for it to find playwright)
+	const folder = await fs.mkdtemp(new URL("../node_modules/.playwright-", import.meta.url).pathname.replace(/^\/(?=[A-Z]:)/u, ""));
+
+	try {
+		await fs.writeFile(path.join(folder, "one.spec.mjs"), `import { devices, test } from "playwright/test";\n${body}`);
+		await fs.writeFile(path.join(folder, "playwright.config.mjs"), "export default { \"testDir\": \".\", \"outputDir\": \"out\", \"workers\": 1, \"reporter\": \"json\", \"use\": { \"baseURL\": \"http://a/\" } };\n");
+
+		const cli = new URL("../node_modules/playwright/cli.js", import.meta.url);
+		const { stdout } = spawnSync(process.execPath, [url.fileURLToPath(cli), "test", "-c", folder], { "cwd": folder, "encoding": "utf8", "env": { ...process.env, "CI": undefined, "NODE_TEST_CONTEXT": undefined, "NODE_OPTIONS": undefined } });
+		const titled = ({ specs = [], suites = [] }) => [...specs.map(({ title, tests }) => `${{ "expected": "✔", "unexpected": "✖", "skipped": "﹣" }[tests[0].status]} ${title}`), ...suites.flatMap(titled)];
+
+		return titled(JSON.parse(stdout));
+	} finally {
+		await fs.rm(folder, { "recursive": true, "force": true });
+	}
+}
+
+const byName = (one: string, other: string): number => one.localeCompare(other);
+
+for (const [name, body] of Object.entries(SPECS)) {
+	test(`@playwright/test runs what Playwright's own runner does, and each test ends as it does there: ${name}`, async () => {
+		const [{ printed }, theirs] = await Promise.all([
+			ran(body, { "playwright": true, "env": { "EDITOR_PLAYWRIGHT": JSON.stringify({ "use": { "baseURL": "http://a/" } }) } }),
+			ranByPlaywright(body)
+		]);
+		const ours = printed.split("\n").flatMap((line) => /^\s*(?<ended>[✔✖﹣] .*?)(?: # SKIP.*)?$/u.exec(line)?.groups["ended"] ?? []);
+
+		assert.ok(theirs.length > 3, theirs.join("\n"));
+		assert.deepEqual(ours.toSorted(byName), theirs.toSorted(byName), printed);
+	});
+}
 
 test("a hook that fails fails the process, as node's does, though no test ran", async () => {
 	const body = [

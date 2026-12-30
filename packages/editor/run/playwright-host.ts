@@ -1,7 +1,8 @@
 import type { Hub } from "@brianjenkins94/hub";
-import type { Fetched, Outcome, Routed } from "@brianjenkins94/playwright";
+import type { Fetched, Outcome, Routed, Size } from "@brianjenkins94/playwright";
 import { createRpcClient } from "@brianjenkins94/hub";
 import { Page, expect as playwrightExpect } from "@brianjenkins94/playwright";
+import devices from "editor:playwright-devices";
 
 // A counter the instrumenter writes before a statement (almostnode/instrument): always a statement of its own.
 const COUNTER = /\b__ev\.s\(\d+\);?/gu;
@@ -9,11 +10,23 @@ const COUNTER = /\b__ev\.s\(\d+\);?/gu;
 // (a function goes to the page as its text, and a counted spec's has counters in it that only the spec's module has)
 const uncounted = (source: string): string => source.replaceAll(COUNTER, "");
 
+// Playwright's options for a page (a config's `use`, `test.use`'s, a context's).
+export interface PageOptions { "colorScheme"?: "light" | "dark" | null; "baseURL"?: string; "viewport"?: Size | null; "actionTimeout"?: number; [option: string]: unknown }
+
+const EMULATED = new Set(["actionTimeout", "baseURL", "colorScheme", "viewport"]);
+// (about how it's run or kept, not what the page is)
+const ASIDE = new Set(["acceptDownloads", "browserName", "bypassCSP", "channel", "contextOptions", "headless", "ignoreHTTPSErrors", "launchOptions", "navigationTimeout", "screen", "screenshot", "serviceWorkers", "trace", "video"]);
+const VIEWPORT: Size = { "width": 1280, "height": 720 };
+
+// What `options` ask of a page that a window here isn't, by name: what differs from a desktop Chrome's.
+const unmet = (options: PageOptions): string[] => Object.entries(options).filter(([name, value]) => value !== undefined && !EMULATED.has(name) && !ASIDE.has(name) && devices["Desktop Chrome"][name] !== value).map(([name]) => name);
+
 // What playwright-test.ts finds as `__editorPlaywright`: a page per test, each op run in its preview window by the shell
 // (`playwright.run`), and `expect`. `released` is told as a test's page is done with, before its window closes.
 export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 	const rpc = createRpcClient(hub);
 	const pageIds = new WeakMap<Page, string>();
+	const told = new Map<string, () => void>();
 	const holding = new Map<string, { "held": Promise<void>; "letGo": () => void }>();
 	const playwrightCall = async (id: string, name: string, ...args: unknown[]): Promise<unknown> => {
 		await holding.get(id)?.held;
@@ -40,17 +53,25 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 	};
 
 	const playwright = {
-		"page": (options: { "colorScheme"?: "light" | "dark" | null; "baseURL"?: string } = {}) => {
+		"devices": devices,
+		"unmet": unmet,
+		"page": (options: PageOptions = {}) => {
 			const from = (url: string): string => (options.baseURL === undefined
 				? url
 				: new URL(url, options.baseURL).href);
 			const id = crypto.randomUUID();
+			// (said by the shell as it changes)
+			let address = "about:blank";
+			let viewport = options.viewport === undefined
+				? VIEWPORT
+				: options.viewport;
 
+			told.set(id, hub.subscribe(`playwright.at.${id}`, (data) => {
+				address = data as string;
+			}));
 			hold(id);
 
-			const emulated = options.colorScheme === undefined
-				? Promise.resolve()
-				: playwrightCall(id, "emulate", { "colorScheme": options.colorScheme });
+			const emulated = playwrightCall(id, "emulate", { "colorScheme": options.colorScheme === undefined ? "light" : options.colorScheme, "viewport": viewport });
 			const page = new Page({
 				"run": async (op) => playwrightCall(id, "run", op.action === "evaluate"
 					? { ...op, "args": [uncounted(String(op.args[0])), op.args[1]] }
@@ -65,7 +86,12 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 				"evaluate": async (source, arg) => playwrightCall(id, "evaluate", uncounted(source), arg),
 				"errors": async () => playwrightCall(id, "errors") as Promise<string[]>,
 				"close": async () => playwright.release(page, false),
-				"url": async () => playwrightCall(id, "url") as Promise<string>,
+				"url": () => address,
+				"viewportSize": () => viewport,
+				"setViewportSize": async (size) => {
+					await playwrightCall(id, "emulate", { "viewport": size });
+					viewport = size;
+				},
 				"title": async () => playwrightCall(id, "title") as Promise<string>,
 				"fetch": async (url, init) => playwrightCall(id, "fetch", from(url), init) as Promise<Fetched>,
 				"routes": async (matches) => {
@@ -76,6 +102,10 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 					await playwrightCall(id, "answer", held, answer);
 				}
 			});
+
+			if (options.actionTimeout !== undefined && options.actionTimeout > 0) {
+				page.setDefaultTimeout(options.actionTimeout);
+			}
 
 			pageIds.set(page, id);
 
@@ -89,6 +119,8 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 				await playwrightCall(id, "release", kept);
 				holding.get(id)?.letGo();
 				holding.delete(id);
+				told.get(id)?.();
+				told.delete(id);
 			}
 		},
 		"expect": playwrightExpect

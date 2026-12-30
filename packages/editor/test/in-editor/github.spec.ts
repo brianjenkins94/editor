@@ -90,7 +90,7 @@ test("what isn't pushed, and the runs, are kept while another repository is load
 	// GitHub moved ahead meanwhile, and the page was loaded again: its own comes back as it was left, and offers to catch up.
 	api.repository("ann/app").commit({ "CHANGELOG.md": "- Second\n" }, "Second");
 	await page.waitForTimeout(1000);
-	await page.goto(await page.url());
+	await page.goto(page.url());
 	await expect(workbench.getByRole("treeitem", { "name": "OTHER.md", "exact": true })).toBeVisible({ "timeout": 120_000 });
 	await load("ann/app", "draft.md");
 	await expect(workbench.locator(".notifications-toasts")).toContainText("ann/app is as you left it, with 1 commit and 1 changed file that aren't pushed.", { "timeout": 30_000 });
@@ -185,14 +185,14 @@ test("files written before a repository is loaded are kept, and come back once i
 	await expect(notes.or(connection.getByText("Repo not found"))).toBeVisible({ "timeout": 120_000 });
 	await expect(mine).toBeHidden({ "timeout": 30_000 });
 	await expect(workbench.locator(".notifications-toasts")).toContainText("Your files that were in no repository are kept", { "timeout": 30_000 });
-	expect(new URL(await page.url()).pathname).toMatch(/\/ann\/app$/u);
+	expect(new URL(page.url()).pathname).toMatch(/\/ann\/app$/u);
 
 	await github.click({ "timeout": 30_000 });
 	await connection.locator("wa-button", { "hasText": "Close ann/app" }).click({ "timeout": 30_000 });
 	await expect(mine).toBeVisible({ "timeout": 60_000 });
 	await expect(notes).toBeHidden({ "timeout": 30_000 });
 	expect(await mine.evaluate((element, attribute) => element.getAttribute(attribute), "role")).toBe("treeitem");
-	expect(new URL(await page.url()).pathname).not.toMatch(/\/ann\/app$/u);
+	expect(new URL(page.url()).pathname).not.toMatch(/\/ann\/app$/u);
 });
 
 test("signed in from the GitHub button, a repository loads, catches up with GitHub, and takes a push", async ({ page }) => {
@@ -241,7 +241,7 @@ test("signed in from the GitHub button, a repository loads, catches up with GitH
 	await connection.locator("wa-button", { "hasText": "Sign in" }).click({ "timeout": 30_000 });
 	await expect(connection).toContainText("Signed in as ann", { "timeout": 60_000 });
 
-	const { origin } = new URL(await page.url());
+	const { origin } = new URL(page.url());
 
 	expect([
 		api.seen.pushed.get("client_id"),
@@ -267,7 +267,7 @@ test("signed in from the GitHub button, a repository loads, catches up with GitH
 
 	// GitHub moves ahead: the next load offers to fast-forward, and catching up brings its commit in.
 	api.repository("ann/app").commit({ "CHANGELOG.md": "- Second\n" }, "Second");
-	await page.goto(await page.url());
+	await page.goto(page.url());
 	await expect(connection).toContainText("GitHub's main has 1 commit this workspace doesn't.", { "timeout": 120_000 });
 	await connection.locator("wa-button[aria-label='Fast-forward']").click();
 	await expect(connection).toContainText("Caught up with GitHub (1 files).", { "timeout": 120_000 });

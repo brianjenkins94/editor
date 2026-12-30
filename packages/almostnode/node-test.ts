@@ -7,14 +7,14 @@
  * Each test's start and end are told to the debug worker (`__editorTest`): what ran between them is that test's — its
  * hooks and subtests included — kept as a trace of the test on each file it ran (RUNNING.md, *Tests*).
  *
- * What's here: `test` (`it`), `describe` (`suite`), their `.skip` and `.todo` (and `.only`, run as any other), the
- * `skip`, `todo` and `timeout` options, `before`, `after`, `beforeEach`, `afterEach`, and a test's context: `name`,
+ * What's here: `test` (`it`), `describe` (`suite`), their `.skip`, `.todo` and `.only` (the only ones run, given `--test-only`, as node's), the
+ * `skip`, `todo`, `only` and `timeout` options, `before`, `after`, `beforeEach`, `afterEach`, and a test's context: `name`, `fullName`,
  * `diagnostic`, `skip`, `todo`, `test`, `after`, `passed`, `assert` (node:assert) and `mock`. Callback tests (`(t, done)`)
  * too. The reporters `--test-reporter` names, each to its `--test-reporter-destination` (stdout, or a file, appended to, as
  * each test file is a run of its own): `spec`, the lines this prints, which it prints with none named, or a module whose
  * default export is an async generator of what to write, given the run's events, as silo's reporter.ts is. `mock`: `fn`, `method` (not `getter` or `setter`), `reset`, `restoreAll`, and `timers` (`enable` — setTimeout, setInterval, setImmediate, Date
  * — `tick`, `runAll`, `setTime`, `reset`), as node's are; the runner's own timers are the real ones, so a test's mocked
- * clock doesn't stop it. Not here: snapshots, `only` filtering and concurrency — a test that never settles, with no `timeout`, ends with the
+ * clock doesn't stop it. Not here: snapshots and concurrency — a test that never settles, with no `timeout`, ends with the
  * run. A `timeout` is the run's clock's, as the program's own time is: in the debugger, where the code runs many times
  * slower than in Node, a limit written for Node holds for what the test waits on, not for how long its code takes.
  */
@@ -220,6 +220,8 @@ const root = { "kind": "suite", "name": "", "children": [], "hooks": hooks(), "p
 /** The suite being declared now (a describe's body runs as it's declared). */
 let declaring = root;
 let scheduled = false;
+/** Whether what's marked `only` is all that's run: asked for by the flag, or by a test library over this one. */
+let onlyOnly = globalThis.process?.execArgv?.includes("--test-only") ?? false;
 const counts = { "tests": 0, "pass": 0, "fail": 0, "skipped": 0, "todo": 0 };
 
 // What --test-reporter and --test-reporter-destination name in the run's execArgv, in pairs, as node pairs them.
@@ -395,10 +397,10 @@ function describe(...args) {
 
 test.skip = (...args) => declare("test", args, { "skip": true });
 test.todo = (...args) => declare("test", args, { "todo": true });
-test.only = test;
+test.only = (...args) => declare("test", args, { "only": true });
 describe.skip = (...args) => declare("suite", args, { "skip": true });
 describe.todo = (...args) => declare("suite", args, { "todo": true });
-describe.only = describe;
+describe.only = (...args) => declare("suite", args, { "only": true });
 
 /** A hook on the suite being declared (the file's, at its top). */
 const hook = (kind) => (fn) => {
@@ -516,6 +518,7 @@ async function runTest(node, titles, suite, depth) {
 	let error;
 	const context = {
 		"name": node.name,
+		"fullName": titles.join(" > "),
 		"assert": assert,
 		"diagnostic": (message) => print(depth + 1, `ℹ ${message}`),
 		"skip": (message) => { skipped = message ?? true; },
@@ -634,8 +637,23 @@ async function runSuite(suite, titles, depth) {
 	}
 }
 
+/** What of `suite` is marked `only`: its own that are, or all of one that is with none in it marked. */
+function onlyIn(suite) {
+	const marked = suite.children.filter((child) => onlyIn(child) || child.options.only === true);
+
+	if (marked.length > 0 || suite === root) {
+		suite.children = marked;
+	}
+
+	return marked.length > 0;
+}
+
 async function runAll() {
 	reporters = await reportersOf();
+
+	if (onlyOnly) {
+		onlyIn(root);
+	}
 
 	try {
 		await runSuite(root, [], 0);
@@ -672,6 +690,7 @@ const afterEach = hook("afterEach");
 
 // (node's default export is `test`, with the rest on it too)
 Object.assign(test, {
+	"onlyOnly": () => { onlyOnly = true; },
 	"mock": mock,
 	"test": test,
 	"it": test,

@@ -13,33 +13,33 @@ type Pattern = string | { "source": string; "flags": string };
 
 interface Server { "command": string; "cwd"?: string; "port"?: number; "env"?: Record<string, string>; "reuseExistingServer"?: boolean; "timeout"?: number }
 
-interface Config {
+// A project's, over its config's own.
+interface Project {
+	"name"?: string;
+	"dependencies"?: string[];
 	"testDir"?: string;
 	"testMatch": Pattern[];
 	"testIgnore": Pattern[];
 	"timeout"?: number;
-	"baseURL"?: string;
-	"servers": Server[];
+	"use"?: { "defaultBrowserType"?: string; "browserName"?: string; [option: string]: unknown };
 }
 
-// (what a test file reads of the command, playwright-test.ts)
-export interface Given { "baseURL"?: string; "timeout"?: number; "grep"?: string }
+interface Config { "projects": Project[]; "servers": Server[] }
 
-const NONE: Config = { "testMatch": [], "testIgnore": [], "servers": [] };
+// (what a test file reads of the command, playwright-test.ts)
+export interface Given { "use"?: Project["use"]; "timeout"?: number; "grep"?: string }
+
+const NONE: Config = { "projects": [{ "testMatch": [], "testIgnore": [] }], "servers": [] };
 
 // A config is a program: it's run, and says what the command reads of it on a line of its own.
 function saying(config: string, mark: string): string {
 	return `import * as loaded from ${JSON.stringify(config)};
 
-const { testDir, testMatch, testIgnore, timeout, use, webServer } = loaded.default?.default ?? loaded.default ?? {};
+const { projects, webServer, ...own } = loaded.default?.default ?? loaded.default ?? {};
 const patterns = (given) => [given ?? []].flat().map((each) => (each instanceof RegExp ? { "source": each.source, "flags": each.flags } : String(each)));
 
 console.log(${JSON.stringify(mark)} + JSON.stringify({
-	testDir,
-	timeout,
-	"testMatch": patterns(testMatch),
-	"testIgnore": patterns(testIgnore),
-	"baseURL": use?.baseURL,
+	"projects": (projects?.length > 0 ? projects : [{}]).map((project) => ({ ...own, ...project, "use": { ...own.use, ...project.use } })).map(({ name, dependencies, testDir, testMatch, testIgnore, timeout, use }) => ({ name, dependencies, testDir, timeout, use, "testMatch": patterns(testMatch), "testIgnore": patterns(testIgnore) })),
 	"servers": [webServer ?? []].flat().map(({ command, cwd, env, port, url, reuseExistingServer, timeout }) => ({ command, cwd, env, reuseExistingServer, timeout, "port": port ?? (Number(new URL(url).port) || undefined) }))
 }));
 `;
@@ -50,6 +50,30 @@ const matches = (patterns: Pattern[], path: string): boolean => patterns.some((p
 	: new RegExp(pattern.source, pattern.flags).test(path)));
 
 const failed = (why: string): CommandResult => ({ "stdout": "", "stderr": `playwright: ${why}\n`, "exitCode": 1 });
+
+// The projects to run, each after those it depends on: `named`, or every one, that's this browser's.
+function chosen(projects: Project[], named: string): { "run": Project[]; "others": Project[] } {
+	const run = new Set<Project>();
+	const others = new Set<Project>();
+	const add = (project: Project): void => {
+		if (run.has(project) || others.has(project)) {
+			return;
+		}
+
+		if ((project.use?.browserName ?? project.use?.defaultBrowserType ?? "chromium") !== "chromium") {
+			others.add(project);
+
+			return;
+		}
+
+		projects.filter(({ name }) => project.dependencies?.includes(name)).forEach(add);
+		run.add(project);
+	};
+
+	projects.filter(({ name }) => named === "" || name === named).forEach(add);
+
+	return { "run": [...run], "others": [...others] };
+}
 
 export function create({ runner, session, writeLive, origin }: CommandHost): Record<string, Handler> {
 	async function read(path: string, ctx: ResolvedCommandContext, controller: AbortController): Promise<Config | undefined> {
@@ -158,38 +182,68 @@ export function create({ runner, session, writeLive, origin }: CommandHost): Rec
 			}
 
 			const words = given.get("files") as string[];
-			const dir = resolvePosix(folder, config.testDir ?? ".");
-			const files = (await filesUnder(ctx, dir, (each) => (config.testMatch.length === 0
-				? isTestFile(each)
-				: matches(config.testMatch, `${dir}/${each}`)) && !matches(config.testIgnore, `${dir}/${each}`)))
-				.map((each) => `${dir}/${each}`)
-				.filter((each) => words.length === 0 || words.some((word) => each.includes(word.replace(/^\.\//u, "").replace(/:\d+$/u, ""))));
+			const project = given.get("project") as string;
+			const { run, others } = chosen(config.projects, project);
 
-			if (files.length === 0) {
-				return failed(`no spec under ${dir}${words.length === 0
+			if (run.length === 0 && others.length === 0) {
+				return failed(`there's no project ${project}: there's ${config.projects.map(({ name }) => name).join(", ")}`);
+			}
+
+			for (const { name } of others) {
+				writeLive("err", `playwright: ${name} isn't run: it's another browser's, and there's one here, this one\n`);
+			}
+
+			const runs = await Promise.all(run.map(async (each) => {
+				const dir = resolvePosix(folder, each.testDir ?? ".");
+				const under = await filesUnder(ctx, dir, (file) => (each.testMatch.length === 0
+					? isTestFile(file)
+					: matches(each.testMatch, `${dir}/${file}`)) && !matches(each.testIgnore, `${dir}/${file}`));
+
+				return {
+					"project": each,
+					"files": under.map((file) => `${dir}/${file}`).filter((file) => words.length === 0 || words.some((word) => file.includes(word.replace(/^\.\//u, "").replace(/:\d+$/u, ""))))
+				};
+			}));
+			const found = runs.filter(({ files }) => files.length > 0);
+
+			if (found.length === 0) {
+				return failed(`no spec under ${folder}${words.length === 0
 					? ""
 					: ` has ${words.join(" or ")} in its path`}`);
 			}
 
 			if (given.get("list") === true) {
-				return { "stdout": files.map((each) => each + "\n").join(""), "stderr": "", "exitCode": 0 };
+				return { "stdout": [...new Set(found.flatMap(({ files }) => files))].map((each) => each + "\n").join(""), "stderr": "", "exitCode": 0 };
 			}
 
 			const timeout = given.get("timeout") as string;
-			const told: Given = {
-				"baseURL": config.baseURL,
-				"timeout": timeout === ""
-					? config.timeout
-					: Number(timeout),
-				"grep": given.get("grep") as string || undefined
-			};
 
 			try {
 				const why = await serve(config.servers, folder, ctx, controller);
 
-				return why === undefined
-					? await inShell(session, ["node", "--test", ...files].map(quote).join(" "), { ...ctx, "cwd": folder }, { "EDITOR_PLAYWRIGHT": JSON.stringify(told) })
-					: failed(why);
+				if (why !== undefined) {
+					return failed(why);
+				}
+
+				const results: CommandResult[] = [];
+
+				for (const { "project": each, files } of found) {
+					const told: Given = {
+						"use": each.use,
+						"timeout": timeout === ""
+							? each.timeout
+							: Number(timeout),
+						"grep": given.get("grep") as string || undefined
+					};
+
+					results.push(await inShell(session, ["node", "--test", ...files].map(quote).join(" "), { ...ctx, "cwd": folder }, { "EDITOR_PLAYWRIGHT": JSON.stringify(told) }));
+				}
+
+				return {
+					"stdout": results.map(({ stdout }) => stdout).join(""),
+					"stderr": results.map(({ stderr }) => stderr).join(""),
+					"exitCode": results.find(({ exitCode }) => exitCode !== 0)?.exitCode ?? 0
+				};
 			} finally {
 				controller.abort();
 			}

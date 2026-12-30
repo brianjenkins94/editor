@@ -500,6 +500,7 @@ async function buildWorkbench(watch: boolean): Promise<void> {
 				bablr(),
 				eslintMadeBy(),
 				typescriptAsNeeded(),
+				playwrightPlugin(),
 				polyfillNode(NODE_POLYFILLS)
 			],
 			"rolldownOptions": watch

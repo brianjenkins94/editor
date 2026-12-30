@@ -686,6 +686,11 @@ const subjects: SubjectFamily[] = [
 		"from": ["run"],
 		"to": ["shell"]
 	},
+	{
+		"pattern": "playwright.at.*",
+		"from": ["shell"],
+		"to": ["run"]
+	},
 	// BABLR
 	{
 		"pattern": "bablr.check",
@@ -955,7 +960,7 @@ export const channels: ChannelSpec[] = [
 		"protocol": "a page's values (shared/values-realm.ts)",
 		"transport": "BroadcastChannel",
 		"reason": "bulk data",
-		"description": "What a preview's page tells of the values its code made, heard only by who shows them. Apart from editor.coverage, where every realm would be given a copy: one page can tell 1.7 MB a second."
+		"description": "What a preview's page has loaded, and the values its code made in the files on screen, which it's told of on editor.coverage. Apart from that, where every realm would be given a copy: one page's whole code can make 1.7 MB a second."
 	},
 	{
 		"a": "run",

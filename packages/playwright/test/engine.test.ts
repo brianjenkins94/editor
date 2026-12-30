@@ -930,6 +930,112 @@ test("a keyboard's keys, on what has the focus: heard as a real one's are, and d
 	assert.ok(heard.some((each) => each.startsWith("click press")));
 });
 
+test("keys that move, take out and choose do as a real keyboard's do, on either side", async () => {
+	const HTML = "<!doctype html><form id=form><input id=field value='one two three'><input id=other><button id=send>Send</button></form><textarea id=lines rows=4 cols=20>one line\ntwo lines\nthree lines</textarea><div id=rich contenteditable=true>hello there</div><select id=pick><option>a<option disabled>b<option>c</select><input id=no type=radio name=yes><input id=yes type=radio name=yes checked><input id=much type=range value=50><input id=count type=number value=5><input id=fixed readonly value=kept>";
+	const states = [];
+	const at = async () => page.evaluate(() => {
+		const element = document.activeElement as HTMLInputElement;
+		const { anchorOffset, focusOffset } = getSelection();
+
+		return [element.id, element.value ?? element.textContent, element.type === "text" || element.type === "textarea" ? [element.selectionStart, element.selectionEnd] : element.isContentEditable ? [anchorOffset, focusOffset] : "", document.querySelector<HTMLInputElement>("#no").checked].join(" ");
+	});
+	const KEYS = {
+		"field": ["Home", "ArrowRight", "Delete", "Control+z", "Delete", "Shift+ArrowRight", "x", "Control+ArrowRight", "Control+Shift+ArrowLeft", "Backspace", "End", "Control+Backspace", "Shift+Home", "Shift+KeyA", "Enter"],
+		"lines": ["ArrowUp", "Home", "Shift+End", "Delete", "ArrowDown", "End", "Enter", "a", "Control+Home", "Control+Delete", "Control+a", "Backspace"],
+		"rich": ["End", "Backspace", "Shift+ArrowLeft", "Delete", "!", "Control+a", "z"],
+		"pick": ["ArrowDown", "ArrowDown", "ArrowUp", "End", "Home"],
+		"yes": ["ArrowUp", "ArrowDown", "ArrowDown"],
+		"much": ["ArrowRight", "ArrowDown", "ArrowDown"],
+		"count": ["ArrowUp", "ArrowUp", "ArrowDown"],
+		"fixed": ["Home", "ArrowRight", "x", "Delete"]
+	};
+
+	const heard = await soundsAlike(HTML, ["keydown", "keypress", "keyup", "beforeinput", "input", "click"], async ({ keyboard }) => {
+		const seen = [];
+
+		await page.evaluate(() => {
+			document.querySelector("#form").addEventListener("submit", (event) => { event.preventDefault(); });
+		});
+
+		for (const [id, keys] of Object.entries(KEYS)) {
+			await page.evaluate((name) => {
+				const element = document.querySelector<HTMLInputElement>(`#${name}`);
+
+				element.focus();
+
+				if (element.isContentEditable) {
+					getSelection().setPosition(element.firstChild, 0);
+				} else if (element.type === "text" || element.type === "textarea") {
+					element.setSelectionRange(element.value.length, element.value.length);
+				}
+			}, id);
+
+			for (const key of keys) {
+				await keyboard.press(key);
+				seen.push(`${key}: ${await at()}`);
+			}
+		}
+
+		states.push(seen);
+	});
+
+	assert.deepEqual(states[1], states[0]);
+	assert.ok(heard.some((each) => each.startsWith("click send")));
+});
+
+test("Tab goes where a real one goes, there and back: tabindex, radios, shadow roots, slots and frames", async () => {
+	const HTML = "<!doctype html><a href=# id=link>l</a><button id=one>1</button><div><button id=first tabindex=1>0</button></div><input type=radio name=r id=r1><input type=radio name=r id=r2 checked><button disabled id=no>x</button><div inert><button id=inert>i</button></div><div id=host><button id=slotted>s</button></div><iframe id=frame srcdoc='<button id=framed>q</button><input id=typed value=abc>'></iframe><details><summary id=summary>s</summary><button id=folded>h</button></details><textarea id=text>t</textarea><div tabindex=-1 id=never>n</div><button id=last>z</button>";
+	const went = [];
+
+	await soundsAlike(HTML, ["focusin"], async ({ keyboard }) => {
+		const places = [];
+		const place = async () => page.evaluate(() => {
+			const within = (element: Element): string => {
+				const inside = element.shadowRoot?.activeElement ?? (element as HTMLIFrameElement).contentDocument?.activeElement;
+
+				return inside === null || inside === undefined ? element.id || element.tagName : `${element.id}>${within(inside)}`;
+			};
+
+			return within(document.activeElement);
+		});
+
+		await page.evaluate(() => {
+			document.querySelector("#host").attachShadow({ "mode": "open" }).append(...[["button", "shadowed"], ["slot", ""], ["button", "after"]].map(([tag, id]) => Object.assign(document.createElement(tag), { "id": id })));
+			document.querySelector<HTMLElement>("#link").focus();
+		});
+
+		for (const key of [...Array.from({ "length": 13 }, () => "Tab"), ...Array.from({ "length": 12 }, () => "Shift+Tab")]) {
+			await keyboard.press(key);
+			places.push(await place());
+		}
+
+		went.push(places);
+	});
+
+	assert.deepEqual(went[1], went[0]);
+	assert.ok(went[0].includes("host>after") && went[0].includes("frame>typed") && went[0].includes("first"), went[0].join(" "));
+});
+
+test("keys held, and a click's button, count, place and modifiers: heard as a real one's are, on either side", async () => {
+	const heard = await soundsAlike("<!doctype html><button id=one style='width:100px;height:60px'>One</button><input id=field>", [...MOUSE.filter((type) => type.includes("click") || type === "contextmenu" || type === "mousedown"), "keydown", "keyup", "input"], async (at) => {
+		await at.keyboard.down("Shift");
+		await at.locator("#one").click();
+		await at.locator("#field").press("a");
+		await at.keyboard.press("ArrowLeft");
+		await at.keyboard.up("Shift");
+		await at.keyboard.down("b");
+		await at.keyboard.down("b");
+		await at.keyboard.up("b");
+		await at.locator("#one").click({ "button": "right", "position": { "x": 5, "y": 7 } });
+		await at.locator("#one").click({ "clickCount": 2, "modifiers": ["Control"] });
+		await at.locator("#one").dblclick({ "position": { "x": 20, "y": 7 } });
+	});
+
+	assert.ok(heard.some((each) => each.startsWith("contextmenu one")));
+	await assert.rejects(ours.locator("body").click({ "trial": true } as object), /Not yet implemented: click's trial\./u);
+	await assert.rejects(ours.keyboard.press("Entr"), /Unknown key: "Entr"/u);
+});
+
 test("into frames, as Playwright goes: what's in one, and in one in it, and not what's outside", async () => {
 	const inner = "<!doctype html><button>Deep</button>";
 	const middle = `<!doctype html><h2>In a frame</h2><button>Framed</button><iframe id=deeper srcdoc='${inner}'></iframe>`;

@@ -1,15 +1,17 @@
 import type { Plugin } from "vite";
-import { pageScript } from "@brianjenkins94/playwright/page-script";
+import { devices, pageScript } from "@brianjenkins94/playwright/page-script";
 
-const PAGE_SCRIPT = "editor:playwright-page-script";
+// What's Playwright's own, from the installed playwright-core: what the shell drives a preview's page with, and the devices
+// a config names.
+const MODULES: Record<string, () => unknown> = {
+	"editor:playwright-page-script": pageScript,
+	"editor:playwright-devices": devices
+};
 
-// What the shell drives a preview's page with: Playwright's own page script, from the installed playwright-core.
 export function playwrightPlugin(): Plugin {
-	const resolved = "\0" + PAGE_SCRIPT;
-
 	return {
-		"name": "editor-playwright-page-script",
-		"resolveId": (id) => (id === PAGE_SCRIPT ? resolved : undefined),
-		"load": (id) => (id === resolved ? `export default ${JSON.stringify(pageScript())};` : undefined)
+		"name": "editor-playwright",
+		"resolveId": (id) => (id in MODULES ? "\0" + id : undefined),
+		"load": (id) => (id.startsWith("\0") && id.slice(1) in MODULES ? `export default ${JSON.stringify(MODULES[id.slice(1)]())};` : undefined)
 	};
 }

@@ -51,7 +51,7 @@ before(async () => {
 	page = await browser.newPage();
 	ours = new Page({
 		"run": async () => ({ "done": true }),
-		"url": async () => "about:blank",
+		"url": () => "about:blank",
 		"fetch": async (url, init) => fetched(await fetch(url, requestInit(init)))
 	});
 });

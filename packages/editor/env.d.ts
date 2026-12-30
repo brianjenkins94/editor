@@ -27,6 +27,13 @@ declare module "editor:playwright-page-script" {
 	export default script;
 }
 
+// The devices Playwright has options for, from the same.
+declare module "editor:playwright-devices" {
+	const devices: Record<string, Record<string, unknown>>;
+
+	export default devices;
+}
+
 // What a BABLR parse depends on, hashed (build/bablr.ts), so the parses its worker keeps are told apart by it.
 declare module "editor:bablr-version" {
 	const version: string;
