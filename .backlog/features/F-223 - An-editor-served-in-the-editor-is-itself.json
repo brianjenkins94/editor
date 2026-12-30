@@ -1,5 +1,12 @@
 {
   "title": "An editor served in the editor is itself",
-  "why": "An editor this workspace serves gets its own files and not those of the one it's served in, however long its address: the service worker tells whose a request is by where the page that asks loaded, since a browser cuts a referrer past 4,096 characters to its origin (packages/editor/coi-serviceworker.ts). Two things still blur them, met on 2026-12-26 while F-218 was built in the editor. Its spans and logs reach no tool of an agent's (spans_query, logs_query), only its own console. And a change to an extension isn't in it until its server is stopped and started, 70 to 110 s. Nor is one to what builds the editor (packages/editor/build/, packages/playwright/src/page-script.ts), whichever editor it's made in: whoever serves it has to start its server again (2026-12-29).",
-  "parent": "F-21"
+  "why": "An editor this workspace serves gets its own files and not those of the one it's served in, however long its address: the service worker tells whose a request is by where the page that asks loaded, since a browser cuts a referrer past 4,096 characters to its origin (packages/editor/coi-serviceworker.ts). To an agent it's a tab of its own (tabs_list), named by its preview window (F-140): its logs and spans are its own there, and a tool asks the outer editor unless it names that tab, so neither is taken for the other (test/agent-tools/inner-editor.ts). An edit saved while its workbench first builds is in it too: rolldown hears of a file only once it has built with it, so what was saved since the build began has it build again (savedSince, build/kept.ts). One that doesn't parse is an error on its own line in the terminal, and the server stays up and builds again as it's fixed. What builds the editor (packages/editor/build/, build.ts, dev.ts, packages/playwright/src/page-script.ts) is code its server has loaded, so a change to it is used only once that's started again; the server says so as it's saved. Starting it again takes 19 s (2026-12-30, in Edge), so nothing does it by itself.",
+  "parent": "F-21",
+  "owns": [
+    "packages/editor/test/agent-tools/inner-editor.ts"
+  ],
+  "needs": [
+    "F-140"
+  ],
+  "untested": "What holds it needs a second editor in one page, which an outside browser opens: test/agent-tools/inner-editor.ts, run by CI against a real page, fails when the opened editor isn't a tab of its own, when its files or its records are taken for the outer one's, or when a record arrives twice. What tells a file saved during a build is build/kept.ts's inline test. That one that doesn't parse isn't made to is build/coverage.ts's. The server staying up through a failed build, and building again for an edit saved during one, take this repository's own dev server, minutes of it in the editor (F-133): checked there and on a machine on 2026-12-30."
 }

@@ -26,6 +26,11 @@ const stampsOf = (files: string[]): Record<string, string> => Object.fromEntries
 
 const isOurs = (file: string): boolean => !/[\\/]node_modules[\\/]/u.test(file);
 
+// Those of the files saved after `since`.
+export function savedSince(files: Iterable<string>, since: number): string[] {
+	return [...files].filter((file) => isOurs(file) && Number(stampOf(file)?.split(":")[1] ?? 0) > since);
+}
+
 function namesIn(folder: string): string {
 	try {
 		return fs.readdirSync(folder).toSorted().join("/");
@@ -110,6 +115,8 @@ if (isEntry(import.meta)) {
 		// One of its files changed after the build began.
 		keepBuilt("a", Date.now() - 60_000, [source], [], path.join(folder, "cache"));
 		assert.equal(kept(), undefined);
+		assert.deepEqual(savedSince([source], Date.now() - 60_000), [source]);
+		assert.deepEqual(savedSince([source], Date.now() + 1000), []);
 	} finally {
 		await fs.rm(folder, { "recursive": true, "force": true });
 	}

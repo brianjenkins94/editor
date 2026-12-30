@@ -1,4 +1,5 @@
 import { site } from "../shared/site";
+import { outerSite } from "../shared/virtual-path";
 
 const ACTIVE_WITHIN_MS = 5000;
 
@@ -29,6 +30,11 @@ export function ensureCrossOriginIsolated(): boolean {
 	const isolated = globalThis.crossOriginIsolated;
 
 	if (!globalThis.isSecureContext || navigator.serviceWorker === undefined) {
+		return true;
+	}
+
+	// (one served in an editor is that one's service worker's, as all its server's pages are, and can have none of its own)
+	if (isolated && outerSite(location.pathname) !== undefined) {
 		return true;
 	}
 

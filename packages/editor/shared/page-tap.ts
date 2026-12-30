@@ -86,7 +86,8 @@ export function installPageTap(channel: string, named: string): void {
 	// What observability prints of a record its hub carries. An app that joins sends those itself, so they're held until
 	// the page has loaded, and said only if it hasn't joined.
 	const ECHO = Symbol.for("@brianjenkins94/observability.consoleEcho");
-	let joined = false;
+	// (the window's page joins, for its frames too)
+	const joined = (): boolean => (top as unknown as { "__editorTap"?: { "joined": boolean } })["__editorTap"]?.joined === true;
 	let held: Said[] | undefined = [];
 
 	const heard = (said: Said): void => {
@@ -94,7 +95,7 @@ export function installPageTap(channel: string, named: string): void {
 			say(said);
 		} else if (held !== undefined) {
 			held.push(said);
-		} else if (!joined) {
+		} else if (!joined()) {
 			say(said);
 		}
 	};
@@ -119,7 +120,7 @@ export function installPageTap(channel: string, named: string): void {
 
 		held = undefined;
 
-		if (!joined) {
+		if (!joined()) {
 			waiting.forEach(say);
 		}
 	}, { "once": true });
@@ -163,16 +164,19 @@ export function installPageTap(channel: string, named: string): void {
 		});
 
 		// What an app that uses observability joins through (its linkPreviewHost).
-		(window as unknown as { "__editorTap": unknown })["__editorTap"] = {
+		const tap = {
 			"window": known,
+			"joined": false,
 			"connect": (): MessagePort => {
 				const { port1, port2 } = new MessageChannel();
 
-				joined = true;
+				tap.joined = true;
 				tell({ "joined": true }, port2);
 
 				return port1;
 			}
 		};
+
+		(window as unknown as { "__editorTap": unknown })["__editorTap"] = tap;
 	}
 }

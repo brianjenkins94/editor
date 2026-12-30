@@ -3,7 +3,7 @@ import type { RailItem } from "@brianjenkins94/icon-rail";
 import type { VsCodeColors } from "theme/vscode-colors";
 import type { ShellContext, ShellFeature } from "./feature";
 import { createHub, createRpcClient, windowTransport } from "@brianjenkins94/hub";
-import { relayLoggerToHub, tapConsoleAndErrors } from "@brianjenkins94/observability";
+import { linkPreviewHost, relayLoggerToHub, tapConsoleAndErrors } from "@brianjenkins94/observability";
 import { render } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { editorFrame, injectGlobals, mainWrap, railRegion, sideHost, spacer, splitPane, topBar } from "theme/styles/shell";
@@ -119,6 +119,8 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 		reportArchitecture(shellHub);
 		relayLoggerToHub(shellHub, "shell");
 		tapConsoleAndErrors(shellHub, "shell");
+		// (an editor in another's preview window: what its contexts log, and its tools, reach an agent through that one)
+		linkPreviewHost(shellHub);
 		shellHub.link(windowTransport(appFrame.contentWindow));
 		reportShellMetrics(shellHub);
 

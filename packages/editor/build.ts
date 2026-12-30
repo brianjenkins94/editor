@@ -16,7 +16,7 @@ import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
 import { coverage, scriptText } from "./build/coverage";
 import { eslintBundle, eslintMadeBy } from "./build/eslint";
 import { historyFiles } from "./build/history";
-import { dropBuilt, keepBuilt, keptBuilt } from "./build/kept";
+import { dropBuilt, keepBuilt, keptBuilt, savedSince } from "./build/kept";
 import { editorTypesPlugin } from "./build/package-types";
 import { playwrightPlugin } from "./build/playwright";
 import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
@@ -79,7 +79,9 @@ function countingRead(): PluginOption[] {
 		...counting(),
 		{
 			"name": "reading",
-			"moduleParsed": function({ id }) {
+			"enforce": "pre",
+			// (as it's read, so one that doesn't parse is among them)
+			"transform": function(_code, id) {
 				read.add(id.split("?")[0]);
 			}
 		}
@@ -152,7 +154,8 @@ function bundledExtension(name: string, more?: (bundle: (file: string, id: strin
 
 			const watched: Plugin = {
 				"name": "watched",
-				"moduleParsed": function({ id }) {
+				"enforce": "pre",
+				"transform": function(_code, id) {
 					if (path.isAbsolute(id) && !id.includes("/node_modules/")) {
 						watch(id.split("?")[0]);
 					}
@@ -299,16 +302,26 @@ const NODE_POLYFILLS = [
 	"zlib"
 ];
 
+// How the builds are made: code this process has loaded, so a change to it is in what it makes only once it's started again.
+function buildCode(): string[] {
+	return [
+		"./dev.ts",
+		"./build.ts",
+		...fs.readdirSync(resolvePath("./build")).map((file) => `./build/${file}`),
+		"../playwright/src/page-script.ts"
+	].map(resolvePath);
+}
+
 // What the builds are made from that isn't a module of theirs: how they're made, and the files their plugins read.
 function builders(): string[] {
 	return [
-		"./build.ts",
-		...fs.readdirSync(resolvePath("./build")).map((file) => `./build/${file}`),
-		"./settings-defaults.jsonc",
-		"../bablr-language-ts/package.json",
-		"../playwright/src/page-script.ts",
-		...fs.readdirSync(resolvePath("./extensions")).map((name) => `./extensions/${name}/package.json`)
-	].map(resolvePath);
+		...buildCode(),
+		...[
+			"./settings-defaults.jsonc",
+			"../bablr-language-ts/package.json",
+			...fs.readdirSync(resolvePath("./extensions")).map((name) => `./extensions/${name}/package.json`)
+		].map(resolvePath)
+	];
 }
 
 async function buildESLint(watch: boolean): Promise<void> {
@@ -341,12 +354,14 @@ export function servedWorkbench(): { "plugin": Plugin; "ready": () => Promise<vo
 
 	async function build(): Promise<void> {
 		use = "building";
-		await buildWorkbench(true);
-		use = "own";
+		await buildWorkbench(true, function() {
+			use = "own";
+		});
 	}
 
 	function buildOnChange(watched: string[]): void {
-		const files = new Set(watched.map((file) => path.resolve(file)));
+		const code = new Set(buildCode());
+		const files = new Set(watched.map((file) => path.resolve(file)).filter((file) => !code.has(file)));
 
 		server.watcher.add(watched);
 		server.watcher.on("all", function changed(_event, file) {
@@ -380,6 +395,14 @@ export function servedWorkbench(): { "plugin": Plugin; "ready": () => Promise<vo
 			"name": "served-workbench",
 			"configureServer": function(served) {
 				server = served;
+				const code = new Set(buildCode());
+
+				served.watcher.add([...code]);
+				served.watcher.on("change", function(file) {
+					if (code.has(path.resolve(file))) {
+						logger.warn(`${path.basename(file)} is how the editor's built: start the dev server again to build it that way`);
+					}
+				});
 				served.middlewares.use(function(req, res, next) {
 					if (req.method !== "POST" || !/\/__vscode__\/workbench(?:\?|$)/u.test(req.url ?? "")) {
 						next();
@@ -396,10 +419,6 @@ export function servedWorkbench(): { "plugin": Plugin; "ready": () => Promise<vo
 
 						if (use === undefined) {
 							decide(JSON.parse(asked) as MadeFrom);
-							building?.catch(function(error: unknown) {
-								logger.error(`the workbench didn't build: ${String(error)}`);
-								use = undefined;
-							});
 						}
 
 						res.setHeader("content-type", "application/json");
@@ -435,9 +454,16 @@ function typescriptAsNeeded(): Plugin {
 
 // Watched, the workbench is built again as a file it reaches changes, and a worker keeps one name, so an edit to Run
 // File's worker or to tsval reaches the next run in a page already open.
-async function buildWorkbench(watch: boolean): Promise<void> {
+async function buildWorkbench(watch: boolean, onBuilt?: () => void): Promise<void> {
+	const again = path.join(root, "dist", "again");
+
 	// (until it's built whole: one stopped halfway is of neither)
 	dropBuilt("workbench");
+
+	if (watch) {
+		fs.mkdirSync(path.dirname(again), { "recursive": true });
+		fs.writeFileSync(again, "");
+	}
 
 	const built = await buildPackage(root, {
 		"customLogger": logger,
@@ -464,6 +490,11 @@ async function buildWorkbench(watch: boolean): Promise<void> {
 			polyfillNode(NODE_POLYFILLS),
 			{
 				"name": "made",
+				"buildStart": function() {
+					if (watch) {
+						this.addWatchFile(again);
+					}
+				},
 				"writeBundle": function(_options, bundle) {
 					const from = path.join(root, "dist", "made-from.json");
 
@@ -540,8 +571,9 @@ async function buildWorkbench(watch: boolean): Promise<void> {
 	});
 
 	if (watch) {
-		await new Promise<void>(function(resolve, reject) {
+		await new Promise<void>(function(resolve) {
 			let since = Date.now();
+			let watched = new Set<string>();
 
 			(built as Rolldown.RolldownWatcher).on("event", function(event) {
 				if (event.code === "BUNDLE_START") {
@@ -549,10 +581,18 @@ async function buildWorkbench(watch: boolean): Promise<void> {
 					dropBuilt("workbench");
 				} else if (event.code === "BUNDLE_END") {
 					keepBuilt("workbench", since, [...builders(), ...read], [...made]);
-				} else if (event.code === "END") {
-					resolve();
+					onBuilt?.();
 				} else if (event.code === "ERROR") {
-					reject(event.error);
+					logger.error("the workbench didn't build: it's built again as what it's made from is saved");
+				} else if (event.code === "END") {
+					// (it watches a file only once it has built with it, so what was saved meanwhile it's told of)
+					if (savedSince([...read].filter((file) => !watched.has(file)), since).length > 0) {
+						fs.writeFileSync(again, String(since));
+					}
+
+					watched = new Set(read);
+
+					resolve();
 				}
 			});
 		});

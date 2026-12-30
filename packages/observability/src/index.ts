@@ -34,37 +34,45 @@ import { PAGE_TOOLS_CHANGED, servePageToolSet } from "./page-tools";
 import { OBSERVABILITY_PROTOCOL, TAB_DISCOVER, TAB_HERE, TAB_LEAVING } from "./tabs";
 
 /**
- * Set (on `globalThis`) while a record that rides the hub is being echoed to the console by the context's own console
- * sink (util's logger prints each record, so the context stays debuggable standalone). A tap that captures console
+ * Set (on `globalThis`) while a record that rides the hub is being echoed to the console, by the context's own console
+ * sink (util's logger prints each record, so the context stays debuggable standalone) or by a collector (consoleCollector). A tap that captures console
  * calls (the editor's preview tap) skips what's printed under it: that record reaches the collector through the hub
  * already, structured — captured again, it would arrive twice. A registered symbol, so a tap names it without
  * importing this: `Symbol.for("@brianjenkins94/observability.consoleEcho")`.
  */
 const CONSOLE_ECHO = Symbol.for("@brianjenkins94/observability.consoleEcho");
 
+function echoing(): boolean {
+	return (globalThis as Record<symbol, unknown>)[CONSOLE_ECHO] === true;
+}
+
+function asEcho(print: () => void): void {
+	const scope = globalThis as Record<symbol, unknown>;
+
+	scope[CONSOLE_ECHO] = true;
+
+	try {
+		print();
+	} finally {
+		scope[CONSOLE_ECHO] = false;
+	}
+}
+
 /** The console sinks already marked (see CONSOLE_ECHO). */
-const echoing = new WeakSet<object>();
+const echoes = new WeakSet<object>();
 
 /** Mark what every sink but the relays prints as an echo of a relayed record (see CONSOLE_ECHO). */
 function markConsoleEchoes(relays: WeakSet<object>): void {
 	for (const [index, sink] of sinks.entries()) {
-		if (relays.has(sink) || echoing.has(sink)) {
+		if (relays.has(sink) || echoes.has(sink)) {
 			continue;
 		}
 
 		const echo = (record: LogRecord): void => {
-			const scope = globalThis as Record<symbol, unknown>;
-
-			scope[CONSOLE_ECHO] = true;
-
-			try {
-				sink(record);
-			} finally {
-				scope[CONSOLE_ECHO] = false;
-			}
+			asEcho(() => { sink(record); });
 		};
 
-		echoing.add(echo);
+		echoes.add(echo);
 		sinks[index] = echo;
 	}
 }
@@ -237,11 +245,6 @@ export function installHubCollector(hub: Hub, onRecord: (record: LogRecord) => v
 	return hub.subscribe(LOG_SUBJECT + ".>", (data, envelope) => { onRecord(tagBySubject(data as LogRecord, envelope.subject)); });
 }
 
-// Set true only while the collector (or another observability path) writes to console, so a same-realm console
-// tap (tapConsoleAndErrors with captureConsole) never re-captures observability's own console output — the one
-// way console capture could loop when the collector and a tap share a realm (the page/root).
-let observabilityWriting = false;
-
 /** A console renderer for collected records — tagged by source, span-aware (`→ name` / `← name (Xms)`) via
  *  `renderRecord`, routed to the matching console method so levels survive in devtools. */
 export function consoleCollector(record: LogRecord): void {
@@ -254,9 +257,7 @@ export function consoleCollector(record: LogRecord): void {
 		? [record.attrs]
 		: [];
 
-	observabilityWriting = true;
-
-	try {
+	asEcho(function() {
 		if (record.level === "error" || record.level === "fatal") {
 			console.error(line, ...attrs);
 		} else if (record.level === "warn") {
@@ -264,9 +265,7 @@ export function consoleCollector(record: LogRecord): void {
 		} else {
 			console.log(line, ...attrs);
 		}
-	} finally {
-		observabilityWriting = false;
-	}
+	});
 }
 
 /** Render one console argument for a captured record: strings as-is, objects as compact JSON (String() fallback). */
@@ -315,7 +314,7 @@ export function isCancellation(reason: unknown): boolean {
  *
  * `captureConsole` additionally patches `console.error`/`console.warn` (for contexts WITHOUT a structured logger,
  * e.g. an app iframe — a context WITH `relayLoggerToHub` would double-log, since the logger's own console sink
- * would be re-captured). It's guarded against the collector's own writes via `observabilityWriting`, and calls the
+ * would be re-captured). It's guarded against the collector's own writes (CONSOLE_ECHO), and calls the
  * ORIGINAL console (captured at patch time) so it never self-loops. Returns a disposer.
  */
 export function tapConsoleAndErrors(hub: Hub, source: string, options: { "captureConsole"?: boolean } = {}): () => void {
@@ -369,7 +368,7 @@ export function tapConsoleAndErrors(hub: Hub, source: string, options: { "captur
 				: (): void => undefined;
 
 			bay[method] = (...args: unknown[]): void => {
-				if (!observabilityWriting) {
+				if (!echoing()) {
 					publishRecord(hub, source, level, args.map(fmtArg).join(" "));
 				}
 
@@ -427,14 +426,33 @@ export function linkServiceWorkerHub(rootHub: Hub): void {
 	});
 }
 
-/** Whether the person asked for the debug-mcp link: `?debug` in the address, or `localStorage.debug`. */
-export function debugAsked(): boolean {
+/** This page or the nearest it's framed in that `asks` is so of, as far out as they're of this site. */
+function hereOrAround(asks: (page: Window) => boolean): Window | undefined {
 	try {
-		return new URLSearchParams(location.search).has("debug") || localStorage.getItem("debug") !== null;
+		for (let page: Window = window; ; page = page.parent) {
+			if (asks(page)) {
+				return page;
+			}
+
+			if (page.parent === page) {
+				return undefined;
+			}
+		}
 	} catch {
-		return false; // storage can be denied (a sandboxed frame): then it wasn't
+		return undefined; // a page of another site around it, or storage denied (a sandboxed frame): then it isn't
 	}
 }
+
+/** Whether the person asked for the debug-mcp link: `?debug` in the address, or `localStorage.debug`, of this page or of
+ *  the editor whose preview it's in. */
+export const debugAsked = (): boolean => hereOrAround((page) => new URLSearchParams(page.location.search).has("debug") || page.localStorage.getItem("debug") !== null) !== undefined;
+
+/** The page of the editor's preview window this one is in, itself or one it's framed in. */
+const previewed = (): Window | undefined => hereOrAround((page) => editorTap(page) !== undefined);
+
+/** Whether this page is in an editor's preview window: the window's page joins the editor (linkPreviewHost), and a hub
+ *  linked to that page's reaches debug-mcp through it. */
+export const inPreview = (): boolean => previewed() !== undefined;
 
 /**
  * Is the debug-mcp link enabled for this page? Always on localhost; on any other origin (e.g. the DEPLOYED Pages
@@ -511,10 +529,20 @@ function describeTab(tab: string): TabInfo {
 	// An app in an editor preview is its own page, inside the editor's tab: describe it, not the editor around it —
 	// and say which preview window it is (its page tap knows), the scope the editor files its records under, so a relay
 	// can tell its records from the editor's.
-	const tap = editorTap();
+	const page = previewed();
 
-	if (tap !== undefined) {
-		return { ...info, "preview": true, "scope": tap.window };
+	if (page !== undefined) {
+		return {
+			...info,
+			"url": page.location.href,
+			"title": page.document.title || info.title,
+			"focused": page.document.hasFocus(),
+			...page === window
+				? {}
+				: { "frame": location.href },
+			"preview": true,
+			"scope": editorTap(page)?.window
+		};
 	}
 
 	try {
@@ -539,8 +567,8 @@ interface EditorTap {
 	"connect": () => MessagePort;
 }
 
-function editorTap(): EditorTap | undefined {
-	return (globalThis as { "__editorTap"?: EditorTap }).__editorTap;
+function editorTap(page: unknown = globalThis): EditorTap | undefined {
+	return (page as { "__editorTap"?: EditorTap }).__editorTap;
 }
 
 /**

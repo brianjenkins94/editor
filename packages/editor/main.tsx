@@ -3,7 +3,7 @@ import { isEditorTop, seedFiles } from "./shared/instance";
 import "./shared/hidden-timers";
 import type { AgentLinked } from "./shared/agent-link";
 import { createHub, createRpcClient, serve, windowTransport } from "@brianjenkins94/hub";
-import { consoleCollector, DEBUG_MCP_URL, debugAsked, installHubCollector, installWindowMessageProbe, linkDebugMcp, linkServiceWorkerHub, relayLoggerToHub, servePageTools, tapConsoleAndErrors } from "@brianjenkins94/observability";
+import { consoleCollector, DEBUG_MCP_URL, debugAsked, inPreview, installHubCollector, installWindowMessageProbe, linkDebugMcp, linkServiceWorkerHub, relayLoggerToHub, servePageTools, tapConsoleAndErrors } from "@brianjenkins94/observability";
 import { ensureCrossOriginIsolated, serviceWorkerActive } from "./app/coi";
 import { hostLog } from "./app/logging";
 import { createVscodeWindow } from "./app/vscode";
@@ -86,15 +86,18 @@ if (reset === "wait") {
 		}
 	}
 
-	linkDebugMcp(rootHub, debugMcpUrl, {
-		"linked": sayLinked,
-		...debugAsked()
-			? { "retryMs": 5000 }
-			: {}
-	});
+	// (one in another's preview window reaches it through that one, by the shell's link)
+	if (!inPreview()) {
+		linkDebugMcp(rootHub, debugMcpUrl, {
+			"linked": sayLinked,
+			...debugAsked()
+				? { "retryMs": 5000 }
+				: {}
+		});
 
-	if (debugAsked()) {
-		void sayLinked();
+		if (debugAsked()) {
+			void sayLinked();
+		}
 	}
 
 	void Promise.all([import("./app/tools"), import("./app/repository-tools")]).then(([{ editorTools }, { followRepositoryTools }]) => {

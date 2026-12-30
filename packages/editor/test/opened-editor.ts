@@ -1,6 +1,7 @@
 // An editor opened in the page over the page's own, as a person has one in a preview: its workbench, and what closes it.
 // (a popover, which the browser puts over everything else)
-export async function openedEditor(page, address: string) {
+// (`window`: the preview window it's in, for one that joins the page's own)
+export async function openedEditor(page, address: string, window = "") {
 	await page.evaluate(`{
 		const frame = document.createElement("iframe");
 
@@ -9,6 +10,7 @@ export async function openedEditor(page, address: string) {
 		frame.width = "1150";
 		frame.height = "650";
 		frame.popover = "manual";
+		frame.name = ${JSON.stringify(window)};
 		frame.src = ${JSON.stringify(address)};
 		document.body.append(frame);
 		frame.showPopover();

@@ -102,6 +102,13 @@ export const nodes: NodeSpec[] = [
 		"condition": "npm run debug-mcp"
 	},
 	{
+		"id": "preview-app",
+		"hub": true,
+		"description": "The other end of the link by which an editor in another's preview window joins that one: a hub of its own there, which takes this one's logs, spans and metrics and asks for its page tools, and nothing else (shared/preview-app.ts).",
+		"observedBy": "shell's topology",
+		"condition": "in another editor's preview window"
+	},
+	{
 		"id": "exthost:LocalProcess:0",
 		"description": "The extension host that shares the workbench's realm: the bridge extension, which needs the page, and each workbench module's own (D-48).",
 		"observedBy": "monaco-vscode-api's RPC probe (D-43)"
@@ -209,6 +216,7 @@ const hubLinks: [string, string][] = [
 	["root", "workbench"],
 	["root", "sw"],
 	["root", "debug-mcp"],
+	["shell", "preview-app"],
 	["workbench", "bridge"],
 	["workbench", "bablr"],
 	["workbench", "run"],
@@ -222,17 +230,17 @@ const subjects: SubjectFamily[] = [
 	{
 		"pattern": "$sys.log.>",
 		"from": ["*"],
-		"to": ["root", "debug-mcp", "shell"]
+		"to": ["root", "debug-mcp", "shell", "preview-app"]
 	},
 	{
 		"pattern": "$sys.metrics.>",
 		"from": ["*"],
-		"to": ["debug-mcp", "shell"]
+		"to": ["debug-mcp", "shell", "preview-app"]
 	},
 	{
 		"pattern": "$sys.backlog.log",
-		"from": ["root"],
-		"to": ["debug-mcp"]
+		"from": ["root", "shell"],
+		"to": ["debug-mcp", "preview-app"]
 	},
 	{
 		"pattern": "$sys.arch.sync",
@@ -246,32 +254,32 @@ const subjects: SubjectFamily[] = [
 	},
 	{
 		"pattern": "tab.discover",
-		"from": ["debug-mcp", "root"],
+		"from": ["debug-mcp", "root", "preview-app"],
 		"to": ["root", "shell"]
 	},
 	{
 		"pattern": "tab.here",
 		"from": ["root", "shell"],
-		"to": ["debug-mcp"]
+		"to": ["debug-mcp", "preview-app"]
 	},
 	{
 		"pattern": "tab.leaving",
 		"from": ["root", "shell"],
-		"to": ["debug-mcp"]
+		"to": ["debug-mcp", "preview-app"]
 	},
 	{
 		"pattern": "page_tools.changed",
 		"from": ["root", "shell"],
-		"to": ["debug-mcp"]
+		"to": ["debug-mcp", "preview-app"]
 	},
 	{
 		"pattern": "page_tools.*",
-		"from": ["debug-mcp"],
+		"from": ["debug-mcp", "preview-app"],
 		"to": ["root", "shell"]
 	},
 	{
 		"pattern": "tool.>",
-		"from": ["debug-mcp", "root"],
+		"from": ["debug-mcp", "root", "preview-app"],
 		"to": ["root", "shell"]
 	},
 	// (a tool's call, stopped where its code starts for the person to step)
