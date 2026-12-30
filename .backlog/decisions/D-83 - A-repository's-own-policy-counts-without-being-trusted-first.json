@@ -1,0 +1,21 @@
+{
+  "title": "A repository's own policy counts without being trusted first",
+  "features": [
+    "F-58",
+    "F-32"
+  ],
+  "answers": [
+    "F-58#strangers"
+  ],
+  "context": "A repository opened from someone else's GitHub brings its `.silo/policy.json`, which can allow its programs to write, fetch and run commands with nobody asked (D-80). VS Code asks whether a folder is trusted before its settings count. The user, offered the same here: \"i don't think i care about F-58. you're already in a browser sandbox\" (2026-12-30).",
+  "decision": [
+    "The policy a repository brings counts as soon as it's opened, whoever wrote it. The browser's sandbox is what keeps its programs from the machine."
+  ],
+  "consequences": [
+    "The sandbox doesn't cover what the editor does as the person signed in: a policy that allows it lets a program push with git, or reach another site through the API, unasked.",
+    "A person who wants to be asked anyway says so in their own policy, which goes before the repository's."
+  ],
+  "alternatives": [
+    "Count a repository's permissions only once the person says they trust it: one more question on opening any repository, for what the sandbox mostly holds already."
+  ]
+}

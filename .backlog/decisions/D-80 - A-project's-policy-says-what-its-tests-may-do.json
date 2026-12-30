@@ -15,7 +15,7 @@
   "consequences": [
     "A rule there is the whole project's, not only its tests': a page allowed a peer connection in a test has it when it's opened by hand too.",
     "A test that reaches what no rule has decided still waits for whoever is there, and is refused where nobody is.",
-    "A repository from someone else brings its policy with it, and is allowed what that says (F-58#strangers)."
+    "A repository from someone else brings its policy with it, and is allowed what that says (D-83)."
   ],
   "alternatives": [
     "A policy for tests alone, in playwright.config or a rule about who started the call: the same calls would be decided in two places, and what a project's page needs, it needs outside its tests too.",
