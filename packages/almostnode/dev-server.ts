@@ -108,11 +108,10 @@ export abstract class DevServer {
 	}
 
   /**
-   * Resolve a URL path to a filesystem path
+   * Resolve a URL's path, decoded and without its query or hash, to a filesystem path
    */
 	protected resolvePath(urlPath: string): string {
-    // Remove query string and hash
-		let [path] = urlPath.split("?")[0].split("#");
+		let path = urlPath;
 
     // Normalize path
 		if (!path.startsWith("/")) {

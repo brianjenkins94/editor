@@ -237,6 +237,20 @@ const HMR_CLIENT_SCRIPT = `
 </script>
 `;
 
+// An address's path as its file is named, "Plains%20of%20snow.json" for "Plains of snow.json": as it is where it isn't
+// encoded ("100%.json"), or where what's encoded would lead out of the folder.
+function decoded(pathname: string): string {
+	try {
+		const name = decodeURIComponent(pathname);
+
+		return name.split("/").includes("..")
+			? pathname
+			: name;
+	} catch {
+		return pathname;
+	}
+}
+
 export class ViteDevServer extends DevServer {
 	private hmrTargetWindow: Window | null = null;
 	private readonly transformCache = new Map<string, { "code": string; "hash": string }>();
@@ -288,7 +302,7 @@ export class ViteDevServer extends DevServer {
 	): Promise<ResponseData> {
     // Parse URL
 		const urlObj = new URL(url, "http://localhost");
-		let { pathname } = urlObj;
+		let pathname = decoded(urlObj.pathname);
 
     // Handle root path - serve index.html
 		if (pathname === "/") {
@@ -669,6 +683,23 @@ if (isEntry(import.meta)) {
 			assert.ok(places[0] > 0);
 			assert.deepEqual(places, places.toSorted((one, other) => one - other));
 		}
+
+		// A file is found by its name, however the address writes it, and none above the folder is.
+		const served = new ViteDevServer({ "root": path.join(root, "maps"), "compile": async (code) => code });
+
+		fs.mkdirSync(path.join(root, "maps"));
+		fs.writeFileSync(path.join(root, "above.json"), "{}");
+
+		for (const [name, address] of [
+			["Plains of snow.json", "Plains%20of%20snow.json"],
+			["C#.json", "C%23.json"],
+			["100%.json", "100%.json"]
+		]) {
+			fs.writeFileSync(path.join(root, "maps", name), JSON.stringify(name));
+			assert.equal((await served.handleRequest("GET", "/" + address, {})).body.toString(), JSON.stringify(name));
+		}
+
+		assert.equal((await served.handleRequest("GET", "/..%2fabove.json", {})).statusCode, 404);
 
 		// A module that doesn't compile isn't served, and the server says why.
 		fs.writeFileSync(path.join(root, "add.ts"), "(");

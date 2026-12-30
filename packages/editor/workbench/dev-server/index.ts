@@ -133,7 +133,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 				},
 				"locate": function(pathname) {
 					if (pathname.startsWith(`${OUTSIDE}${workspace}/`)) {
-						return decodeURIComponent(pathname.slice(OUTSIDE.length));
+						return pathname.slice(OUTSIDE.length);
 					}
 
 					const found = packageAt(workspace, pathname);

@@ -69,10 +69,21 @@ await new Promise((resolve, reject) => {
 // (what a relative import leaves out: TypeScript's have no extension, or a folder for its index)
 const ENDINGS = ["", ...[".tsx", ".ts", ".jsx", ".js", ".mjs", ".json"].flatMap((extension) => [extension, "/index" + extension])];
 
+// Where a relative import leads, as its file is named.
+function pathFrom(importer: string, specifier: string): string {
+	const { pathname } = new URL(specifier, `file://${importer}`);
+
+	try {
+		return decodeURIComponent(pathname);
+	} catch {
+		return pathname;
+	}
+}
+
 // A relative import by its file's whole name, or by its address where the browser would look for it somewhere else, as from
 // the served folder to one beside it: a module has one address however it's asked for, since a browser runs one once for each.
 function wholeName(specifier: string, importer: string, address: string, addressOf: (file: string) => string | undefined): string | undefined {
-	const at = new URL(specifier, `file://${importer}`).pathname;
+	const at = pathFrom(importer, specifier);
 	const ending = ENDINGS.find((each) => fs.existsSync(at + each) && fs.statSync(at + each).isFile());
 
 	if (ending === undefined) {
@@ -81,7 +92,7 @@ function wholeName(specifier: string, importer: string, address: string, address
 
 	const placed = addressOf(at + ending);
 
-	if (placed !== undefined && placed !== new URL(specifier + ending, `file://${addressOf(importer)}`).pathname) {
+	if (placed !== undefined && placed !== pathFrom(addressOf(importer), specifier + ending)) {
 		return address + placed.slice(1);
 	}
 
@@ -212,6 +223,11 @@ if (isEntry(import.meta)) {
 		assert.equal(await resolver.resolve("../parts/said", main), "../parts/said.ts");
 		assert.equal(await resolver.resolve("../parts/said.ts", main), undefined);
 		assert.equal(await resolver.resolve("/parts/said.ts", main), "/at/parts/said.ts");
+
+		await fs.promises.mkdir(`${root}/two words`);
+		await fs.promises.writeFile(`${root}/two words/said it.ts`, "");
+		assert.equal(await resolver.resolve("./said it", `${root}/two words/main.ts`), "./said it.ts");
+		assert.equal(await resolver.resolve("./said it.ts", `${root}/two words/main.ts`), undefined);
 
 		// So has one outside the served folder, and one of the folder's asked for from there.
 		const inApp = createPageResolver(root, "/at/", () => ({}), async () => ({}), (file) => (file.startsWith(`${root}/app/`)

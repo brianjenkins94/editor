@@ -132,6 +132,38 @@ test("a page's script by an absolute path is its server's: what it imports comes
 	await expect(previewWindows(page).frameLocator("iframe").locator("#app")).toHaveText("from beside it", { "timeout": 90_000 });
 });
 
+test("a file with a space in its name is served: beside the page, outside its folder, and in a package", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...devApp("winapp5", "unused"),
+		"winapp5/package.json": JSON.stringify({
+			"name": "winapp5",
+			"dependencies": { "maps": "file:../maps" }
+		}),
+		"winapp5/src/two words/count.ts": "let calls = 0;\n\nexport const count = (): number => calls += 1;\n",
+		"winapp5/src/two words/first.ts": "import { count } from \"./count\";\n\ncount();\n",
+		"winapp5/src/main.ts": [
+			"import \"./two words/first\";",
+			"import { count } from \"./two words/count.ts\";",
+			"import { outside } from \"../../shared files/said it\";",
+			"import { map } from \"maps\";",
+			"",
+			"const beside = await (await fetch(new URL(\"../assets/Plains of snow.json\", import.meta.url))).json();",
+			"",
+			"document.querySelector(\"#app\")!.textContent = [beside, outside, await map(), count()].join(\", \");",
+			""
+		].join("\n"),
+		"winapp5/assets/Plains of snow.json": "\"beside\"",
+		"shared files/said it.ts": "export const outside = \"outside\";\n",
+		"maps/package.json": JSON.stringify({ "name": "maps", "exports": "./index.ts" }),
+		"maps/index.ts": "export const map = async (): Promise<string> => (await fetch(new URL(\"./Garden of war.json\", import.meta.url))).json();\n",
+		"maps/Garden of war.json": "\"packaged\""
+	});
+	const { input } = await openTerminal(workbench);
+
+	await input.pressSequentially("cd winapp5 && vite\n");
+	await expect(previewWindows(page).frameLocator("iframe").locator("#app")).toHaveText("beside, outside, packaged, 2", { "timeout": 90_000 });
+});
+
 test("a page imports a package of the workspace's by its exports, one module however it's reached, and a save to it updates the page", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		...devApp("winapp4", "unused"),
