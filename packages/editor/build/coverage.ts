@@ -46,8 +46,9 @@ export async function counted(code: string, id: string): Promise<{ "code": strin
 	// (its version is the file's own, but its inline tests aren't counted: they never run here)
 	const version = await blobOid(code);
 	const sites = instrument();
-	const { outputText, sourceMapText } = ts.transpileModule(withoutInlineTests(code, id), {
+	const { diagnostics, outputText, sourceMapText } = ts.transpileModule(withoutInlineTests(code, id), {
 		"fileName": name,
+		"reportDiagnostics": true,
 		"compilerOptions": {
 			"module": ts.ModuleKind.ESNext,
 			"target": ts.ScriptTarget.ESNext,
@@ -62,6 +63,13 @@ export async function counted(code: string, id: string): Promise<{ "code": strin
 			"before": [sites.before]
 		}
 	});
+
+	// (TypeScript makes something of code that doesn't parse, which builds and isn't what was written: left as it is, the
+	// bundler says where it's wrong)
+	if (diagnostics.length > 0) {
+		return undefined;
+	}
+
 	const map = JSON.parse(sourceMapText) as { "mappings": string };
 	const prelude = preludeOf(name, version, sites.sites());
 
@@ -234,6 +242,9 @@ if (isEntry(import.meta)) {
 
 	assert.equal(await transform(SOURCE, `${REPO}/${FILE}?worker`), built);
 	assert.ok((await transform(SOURCE.replace("hello", "goodbye"), `${REPO}/${FILE}`)).code.includes("goodbye"));
+
+	// Code that doesn't parse stays as it's written.
+	assert.equal(await transform("export function activate((context: string): void {}\n", `${REPO}/${FILE}`), undefined);
 
 	// COVERAGE=0 builds without the counters.
 	process.env["COVERAGE"] = "0";

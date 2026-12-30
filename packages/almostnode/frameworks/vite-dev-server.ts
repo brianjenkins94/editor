@@ -506,21 +506,17 @@ export class ViteDevServer extends DevServer {
 				"body": buffer
 			};
 		} catch (error) {
-			console.error("[ViteDevServer] Transform error:", error);
-			const message = error instanceof Error
-				? error.message
-				: "Transform failed";
-			const body = `// Transform Error: ${message}\nconsole.error(${JSON.stringify(message)});`;
+			// (said by the server, as Vite does: a module that logged it wouldn't run where another imports a name from it)
+			this.notify({
+				"type": "error",
+				"path": urlPath,
+				"message": error instanceof Error
+					? error.message
+					: String(error),
+				"timestamp": Date.now()
+			});
 
-			return {
-				"statusCode": 200, // Return 200 with error in code to show in browser console
-				"statusMessage": "OK",
-				"headers": {
-					"Content-Type": "application/javascript; charset=utf-8",
-					"X-Transform-Error": "true"
-				},
-				"body": Buffer.from(body)
-			};
+			return this.serverError(error);
 		}
 	}
 
@@ -673,6 +669,23 @@ if (isEntry(import.meta)) {
 			assert.ok(places[0] > 0);
 			assert.deepEqual(places, places.toSorted((one, other) => one - other));
 		}
+
+		// A module that doesn't compile isn't served, and the server says why.
+		fs.writeFileSync(path.join(root, "add.ts"), "(");
+
+		const told: { "type": string; "message"?: string }[] = [];
+		const refusing = new ViteDevServer({
+			"root": root,
+			"compile": async function() {
+				throw new SyntaxError("add.ts:1:2: Expression expected.");
+			}
+		});
+
+		refusing.setHMRTarget({ "postMessage": (update: typeof told[number]) => told.push(update) } as unknown as Window);
+		assert.equal((await refusing.handleRequest("GET", "/add.ts", {})).statusCode, 500);
+		assert.deepEqual(told.map(({ type, message }) => [type, message]), [
+			["error", "add.ts:1:2: Expression expected."]
+		]);
 	} finally {
 		fs.rmSync(root, { "recursive": true });
 	}

@@ -1,0 +1,8 @@
+{
+  "title": "Code that doesn't parse is refused where it's wrong",
+  "why": "A file that doesn't parse isn't run: whoever wrote it is told its file, line and column. TypeScript makes a tree, and JavaScript, of any text, and lists what's wrong only for who asks, so `export function add((a: number, b: number) {` ran as a function with no name, and the error came from another file, which found no add exported. So each place that takes TypeScript's word asks: a program's files as tsval reads them, before anything runs, as Node does (packages/tsval/src/module.ts); a page's module, which the editor's own Vite answers with an error, and says in the terminal that serves it, as Vite does (workbench/dev-server/page-module.ts, preview-windows.spec.ts); and the editor's own build, which leaves the file for the bundler to refuse (F-42, build/coverage.ts). A package's modules compiled to be imported are taken as they come (packages/almostnode/runtime.ts's forImport): they were published, so they parse. No valid file is refused: 979 of this repository's and 17,284 of its packages' were parsed to see (2026-12-30).",
+  "needs": [
+    "F-44",
+    "F-54"
+  ]
+}

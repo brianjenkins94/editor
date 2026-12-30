@@ -156,6 +156,16 @@ if (isEntry(import.meta)) {
 		});
 		assert.equal((error as Error).message, "WithStatement is not yet implemented.");
 
+		// A file that doesn't parse is refused where it's wrong, before anything that imports it runs.
+		await program("add.ts", ["export function add((a: number, b: number) {", "\treturn a + b;", "}"]);
+
+		const typo = await run(await program("sum.ts", ["import { add } from \"./add\";", "console.log(add(1, 2));"]), {
+			"globals": { "console": console }
+		});
+
+		assert.deepEqual(typo.ran[at("sum.ts")] ?? [], []);
+		assert.ok(typo.error instanceof SyntaxError && typo.error.message.endsWith(`(${at("add.ts")}:1:21)`));
+
 		// A module's declarations: a `const` binds what it's given, and only statements count as ran, as the editor's
 		// coverage counts them, not a function or an interface.
 		logged.length = 0;

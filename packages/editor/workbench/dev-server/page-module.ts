@@ -1,4 +1,4 @@
-import type { Node, SourceFile, TransformerFactory } from "typescript";
+import type { Diagnostic, Node, SourceFile, TransformerFactory } from "typescript";
 import { blobOid } from "../../shared/blob-oid";
 import { preludeOf } from "../../shared/evidence-runtime";
 
@@ -49,21 +49,37 @@ async function readdressed(ts: typeof import("typescript"), code: string, resolv
 	};
 }
 
+// (TypeScript makes something of code that doesn't parse, which runs and isn't what was written: it's refused, saying where)
+function refuseUnparsed(ts: typeof import("typescript"), name: string, diagnostics: readonly Diagnostic[]): void {
+	const wrong = diagnostics.find(({ file }) => file !== undefined);
+
+	if (wrong !== undefined) {
+		const { line, character } = wrong.file.getLineAndCharacterOfPosition(wrong.start);
+
+		throw new SyntaxError(`${name}:${String(line + 1)}:${String(character + 1)}: ${ts.flattenDiagnosticMessageText(wrong.messageText, "\n")}`);
+	}
+}
+
 // A module that isn't a file of the workspace's, a page's inline script or what a plugin made: TypeScript's emit, with each
 // import where `resolve` has it, and nothing counted.
 export async function plain(code: string, name: string, resolve: PageOptions["resolve"]): Promise<string> {
 	const { "default": ts } = await import("typescript");
 	const addressed = await readdressed(ts, code, resolve);
 
-	return ts.transpileModule(code, {
+	const { diagnostics, outputText } = ts.transpileModule(code, {
 		"fileName": name,
+		"reportDiagnostics": true,
 		"compilerOptions": { "module": ts.ModuleKind.ESNext, "target": ts.ScriptTarget.ESNext },
 		"transformers": {
 			"after": addressed === undefined
 				? []
 				: [addressed]
 		}
-	}).outputText;
+	});
+
+	refuseUnparsed(ts, name, diagnostics);
+
+	return outputText;
 }
 
 // A module of the workspace's as its page loads it: TypeScript's emit, with a counter on each statement (F-41's
@@ -74,8 +90,9 @@ export async function compiled(code: string, name: string, tag: string, stops: n
 	const version = await blobOid(code);
 	const sites = instrument(new Set(stops), true);
 	const addressed = await readdressed(ts, code, resolve);
-	const output = ts.transpileModule(code, {
+	const { diagnostics, "outputText": output } = ts.transpileModule(code, {
 		"fileName": name,
+		"reportDiagnostics": true,
 		"compilerOptions": {
 			...jsx === "preserve"
 				? { "jsx": ts.JsxEmit.Preserve }
@@ -93,7 +110,9 @@ export async function compiled(code: string, name: string, tag: string, stops: n
 				? []
 				: [addressed]
 		}
-	}).outputText;
+	});
+
+	refuseUnparsed(ts, name, diagnostics);
 
 	const prelude = preludeOf(name, version, sites.sites(), tag, sites);
 

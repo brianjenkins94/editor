@@ -191,3 +191,21 @@ test("a launched browser's page reaches the program's own server", async ({ page
 	await input.pressSequentially("node launch.mjs\n");
 	await expect(output).toContainText("served | from the server | from the server", { "timeout": 120_000 });
 });
+
+test("a module that doesn't parse isn't served: the terminal says where it's wrong, and the page has it once it's mended", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...devApp("typoapp", ""),
+		"typoapp/src/main.ts": "import { add } from \"./add\";\n\ndocument.querySelector(\"#app\")!.textContent = String(add(1, 2));\n",
+		"typoapp/src/add.ts": "export function add((a: number, b: number) {\n\treturn a + b;\n}\n"
+	});
+
+	await openFile(workbench, "typoapp/src/add.ts");
+
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("cd typoapp && vite\n");
+	await expect(output).toContainText("[vite] error typoapp/src/add.ts:1:21: Parameter declaration expected.", { "timeout": 90_000 });
+
+	await retype(workbench, "export const add = (a: number, b: number) => a + b;");
+	await expect(previewWindows(page).frameLocator("iframe").locator("#app")).toHaveText("3", { "timeout": 60_000 });
+});

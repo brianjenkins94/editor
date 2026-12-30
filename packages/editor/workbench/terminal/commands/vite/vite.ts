@@ -94,11 +94,13 @@ export async function serveUntilStopped({ runner, writeLive, origin }: CommandHo
 	}
 
 	const off = runner.onDevServerUpdate(port, (message) => {
-		const update = message as { "type"?: string; "path"?: string };
+		const update = message as { "type"?: string; "path"?: string; "message"?: string };
 
-		say(`  ${stamp()} [vite] ${update.type === "full-reload"
-			? "page reload"
-			: "hmr update"} ${update.path ?? ""}\n`);
+		say(`  ${stamp()} [vite] ${update.type === "error"
+			? `error ${update.message}`
+			: `${update.type === "full-reload"
+				? "page reload"
+				: "hmr update"} ${update.path ?? ""}`}\n`);
 	});
 
 	let offClosed = (): void => { /* set once it's blocking */ };

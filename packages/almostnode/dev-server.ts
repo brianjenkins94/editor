@@ -18,8 +18,9 @@ export interface ResponseData {
 }
 
 export interface HMRUpdate {
-	"type": "update" | "full-reload";
+	"type": "error" | "full-reload" | "update";
 	"path": string;
+	"message"?: string;
 	"timestamp"?: number;
 }
 

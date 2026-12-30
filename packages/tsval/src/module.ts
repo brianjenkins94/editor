@@ -69,6 +69,17 @@ function isCommonJs(file: string, sourceFile: ts.SourceFile): boolean {
 		&& typeAround(file) !== "module";
 }
 
+// (TypeScript makes a tree of code that doesn't parse, which isn't what was written: no engine runs a file with one)
+function refuseUnparsed(sourceFile: ts.SourceFile): void {
+	const [wrong] = (sourceFile as unknown as { "parseDiagnostics": ts.Diagnostic[] }).parseDiagnostics;
+
+	if (wrong !== undefined) {
+		const { line, character } = sourceFile.getLineAndCharacterOfPosition(wrong.start);
+
+		throw new SyntaxError(`${ts.flattenDiagnosticMessageText(wrong.messageText, "\n")} (${sourceFile.fileName}:${String(line + 1)}:${String(character + 1)})`);
+	}
+}
+
 // A program file, parsed when it's first imported. `meta` is its import.meta, and `namespace` what `import * as` gives:
 // each one object, as each read of it is the same.
 export class Module {
@@ -94,6 +105,7 @@ export class Module {
 				(sourceFile as { "externalModuleIndicator"?: unknown }).externalModuleIndicator = true;
 			}
 		}, true);
+		refuseUnparsed(this.sourceFile);
 		this.commonJs = !data && isCommonJs(file, this.sourceFile)
 			? {
 					"exports": {},
