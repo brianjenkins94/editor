@@ -6,14 +6,24 @@ import { command, run, subcommands } from "@brianjenkins94/util/juvy/cli";
 import { defineCommand } from "just-bash/browser";
 import { ownContext } from "./stopping";
 
-// The options before a subcommand that the command declares, each with the argument after it, and what follows them.
+// The options before a subcommand that the command declares, each with its value, after it or after its =, and what follows them.
 function lifted(definition: CommandDefinition, given: string[]): { "leading": Record<string, string[]>; "args": string[] } {
 	const leading: Record<string, string[]> = {};
 	let at = 0;
 
-	while (definition.leading?.[given[at]] !== undefined && at + 1 < given.length) {
-		(leading[definition.leading[given[at]]] ??= []).push(given[at + 1]);
-		at += 2;
+	while (at < given.length) {
+		const [, option = given[at], joined] = /^(--[^=]+)=(.*)$/su.exec(given[at]) ?? [];
+		const name = definition.leading?.[option];
+		const value = joined ?? given[at + 1];
+
+		if (name === undefined || value === undefined) {
+			break;
+		}
+
+		(leading[name] ??= []).push(value);
+		at += joined === undefined
+			? 2
+			: 1;
 	}
 
 	return {

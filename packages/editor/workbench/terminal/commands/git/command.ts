@@ -7,8 +7,8 @@ const PATHS = {
 	"doc": "Paths (files or folders); none: all."
 } as const;
 
-const NOT_HERE = "isn't here: this git has init, clone, ls-files, rev-parse, show, status, diff, log, add, restore, commit, branch, switch, fetch, pull, merge --abort and push.";
-const NO_HISTORY_EDITS = "isn't here: nothing in this git rewrites history, and git pull is what merges. It has init, clone, ls-files, rev-parse, show, status, diff, log, add, restore, commit, branch, switch, fetch, pull, merge --abort and push.";
+const NOT_HERE = "isn't here: this git has init, clone, config, ls-files, rev-parse, show, status, diff, log, add, restore, commit, branch, switch, fetch, pull, merge --abort and push.";
+const NO_HISTORY_EDITS = "isn't here: nothing in this git rewrites history, and git pull is what merges. It has init, clone, config, ls-files, rev-parse, show, status, diff, log, add, restore, commit, branch, switch, fetch, pull, merge --abort and push.";
 
 export default {
 	"name": "git",
@@ -21,16 +21,15 @@ export default {
 		"rm": "isn't here: delete the file, and it's a change like any other.",
 		"mv": "isn't here: rename the file, and it's a change like any other.",
 		"blame": "isn't here: git log says what's been committed.",
-		"remote": NOT_HERE,
-		"tag": NOT_HERE,
-		"config": NOT_HERE
+		"remote": "isn't here: git config remote.origin.url says where origin is, and with a URL after it, changes it.",
+		"tag": NOT_HERE
 	},
 	"leading": {
 		"-C": "directory",
 		"-c": "config",
 		"--git-dir": "gitdir"
 	},
-	"summary": "git: init, clone, ls-files, add, rev-parse, show and http-backend anywhere, and commit, pull --ff-only and push between repositories at a path; status, diff, log, restore, branch, switch, fetch, merge --abort, and pull and push with GitHub, in the workspace's repository.",
+	"summary": "git: init, clone, config, ls-files, add, rev-parse, show and http-backend anywhere, and commit, pull --ff-only and push between repositories at a path; status, diff, log, restore, branch, switch, fetch, merge --abort, and pull and push with GitHub, in the workspace's repository.",
 	"subcommands": {
 		"init": {
 			"summary": "Make a repository: an empty one in the folder, or a bare one (--bare) that a clone pushes to.",
@@ -110,6 +109,25 @@ export default {
 		},
 		"http-backend": {
 			"summary": "Answer one request for a repository under GIT_PROJECT_ROOT, as a web server's git does: a push, a fetch or a clone."
+		},
+		"config": {
+			"summary": "What the repository's .git/config sets: one setting read by its name, set by its name and a value, or all of them (--list). There's no config here but the repository's.",
+			"options": {
+				"list": {
+					"format": Boolean,
+					"default": false,
+					"short": "l",
+					"doc": "Every setting, as <name>=<value>."
+				},
+				"get": { "format": Boolean, "default": false, "doc": "Read it, as a name alone does." },
+				"unset": { "format": Boolean, "default": false, "doc": "Take it out." },
+				"setting": {
+					"format": Array,
+					"default": [],
+					"positional": "rest",
+					"doc": "Its name, like remote.origin.url, and the value to set it to."
+				}
+			}
 		},
 		"status": {
 			"summary": "What's changed: staged, not staged, untracked.",

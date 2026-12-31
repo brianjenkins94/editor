@@ -8,14 +8,20 @@ const files: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "files_read",
 			"config": {
-				"description": "Read a workspace file, numbered as `cat -n` numbers it (`line<TAB>text`): what's open in an editor — unsaved edits included — else what's on disk. A compacted file (.clp, as each run in .silo/local/runs/<user>/ and what it saw of a file in .silo/local/values/<file>/ are) reads as its records, a line of JSON each. Returns { path, lines (in all), from, to, dirty (unsaved edits), content }. Read a long file in pieces with offset and limit.",
+				"description": "Read a workspace file, numbered as `cat -n` numbers it (`line<TAB>text`): what's open in an editor — unsaved edits included — else what's on disk. A compacted file (.clp, as each run in .silo/local/runs/<user>/ and what it saw of a file in .silo/local/values/<file>/ are) reads as its records, a line of JSON each. Returns { path, lines (in all), from, to, dirty (unsaved edits), content }. Read a long file in pieces with offset and limit; a line past 2,000 characters, as a backlog record's why is, ends in … there, unless whole.",
 				"inputSchema": {
 					"path": z.string().describe("The file, relative to the workspace (src/index.ts) or absolute under it (/workspace/src/index.ts)."),
 					"offset": z.number().optional().describe("The 1-based line to start at (default 1)."),
-					"limit": z.number().optional().describe("Lines to read (default 2000).")
+					"limit": z.number().optional().describe("Lines to read (default 2000)."),
+					"whole": z.boolean().optional().describe("Every line whole, however long (default false).")
 				}
 			},
-			"handler": async ({ path, offset, limit }, { signal }) => ok(request("files.read", { "path": path, "offset": offset, "limit": limit }, signal))
+			"handler": async ({ path, offset, limit, whole }, { signal }) => ok(request("files.read", {
+				"path": path,
+				"offset": offset,
+				"limit": limit,
+				"whole": whole
+			}, signal))
 		})
 	},
 	{
@@ -95,7 +101,7 @@ const files: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "files_glob",
 			"config": {
-				"description": "The workspace's files a glob matches, relative to the workspace, sorted — node_modules and .git left out unless the glob names them, an installed package by its name (node_modules/zod/**/*.d.ts). Returns { files, truncated }.",
+				"description": "The workspace's files a glob matches, relative to the workspace, sorted — node_modules, .git and .silo left out unless the glob names them, an installed package by its name (node_modules/zod/**/*.d.ts). Returns { files, truncated }.",
 				"inputSchema": {
 					"pattern": z.string().describe("A glob: src/**/*.ts, **/package.json, *.md."),
 					"limit": z.number().optional().describe("At most this many (default 500).")
@@ -112,7 +118,7 @@ const files: ToolFamily = ({ request }) => [
 				"description": "Search the workspace's files for a regular expression (JavaScript syntax), line by line — open files as the editor has them. Returns { matches: [{ file, line (1-based), text }], total }.",
 				"inputSchema": {
 					"pattern": z.string().describe("A regular expression, e.g. `function \\w+Run`."),
-					"glob": z.string().optional().describe("Only the files this glob matches, or a folder's (its path alone); default, every file but node_modules and .git. An installed package's by its name: node_modules/zod."),
+					"glob": z.string().optional().describe("Only the files this glob matches, or a folder's (its path alone); default, every file but node_modules, .git and .silo. An installed package's by its name: node_modules/zod."),
 					"ignoreCase": z.boolean().optional().describe("Match regardless of case."),
 					"limit": z.number().optional().describe("At most this many matches (default 200); total says how many there are.")
 				}

@@ -294,7 +294,7 @@ function handlers(name: string, getSession: CommandHost["session"], api?: Comman
 				"exitCode": 0
 			};
 		},
-		"ls": async (_config, ctx) => {
+		"ls": async (config, ctx) => {
 			const manifest = await manifestOf(name, ctx);
 
 			if (isResult(manifest)) {
@@ -302,11 +302,12 @@ function handlers(name: string, getSession: CommandHost["session"], api?: Comman
 			}
 
 			const { pkg } = manifest;
+			const names = config.get("packages") as string[];
 
 			const declared = [
 				...Object.entries(pkg.dependencies ?? {}),
 				...Object.entries(pkg.devDependencies ?? {}).map(([dependency, version]) => [dependency, version + " (dev)"] as const)
-			];
+			].filter(([dependency]) => names.length === 0 || names.includes(dependency));
 			const lines = declared.map(([dependency, version], index) => `${index === declared.length - 1
 				? "└──"
 				: "├──"} ${dependency}@${version}`);
@@ -315,7 +316,7 @@ function handlers(name: string, getSession: CommandHost["session"], api?: Comman
 				? ""
 				: "@" + pkg.version} ${manifest.path.replace(/\/package\.json$/u, "")}\n${lines.length === 0
 				? "└── (empty)"
-				: lines.join("\n")}\n`, "stderr": "", "exitCode": 0 };
+				: lines.join("\n")}\n`, "stderr": "", "exitCode": names.length > 0 && lines.length === 0 ? 1 : 0 };
 		},
 		"run": async (config, ctx) => runScript(name, getSession, config.get("script") as string, config.get("args") as string[], ctx),
 		"start": lifecycle("start"),

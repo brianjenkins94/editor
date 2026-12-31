@@ -124,7 +124,13 @@ test("a package that awaits as it loads is waited for: by a program that imports
 	const workbench = await openEditor(page, {
 		...READABLE_TERMINAL,
 		"package.json": JSON.stringify({ "name": "waiting", "type": "module" }),
-		"node_modules/slow/package.json": JSON.stringify({ "name": "slow", "version": "1.0.0", "type": "module", "main": "index.js", "bin": "index.js" }),
+		"node_modules/slow/package.json": JSON.stringify({
+			"name": "slow",
+			"version": "1.0.0",
+			"type": "module",
+			"main": "index.js",
+			"bin": "index.js"
+		}),
 		"node_modules/slow/index.js": "export let word = \"early\";\n\nconst { port1, port2 } = new MessageChannel();\n\nawait new Promise((resolve) => { port1.onmessage = resolve; port2.postMessage(1); });\nword = \"loaded\";\nconsole.log(\"slow is \" + word);\n",
 		"uses.ts": "import { word } from \"slow\";\n\nconst { word: again } = await import(\"slow\");\n\nconsole.log(\"uses \" + word + \" \" + again);\n"
 	});
@@ -169,12 +175,12 @@ test("code opens a file in the editor, history says what's been run, and what is
 	await expect(output).toContainText("2  python app.py", { "timeout": 15_000 });
 });
 
-test("git commits what's added, on the editor's git", async ({ page }) => {
+test("git commits what's added, on the editor's git, by who its config says", async ({ page }) => {
 	const workbench = await openEditor(page, FILES);
 	const { input, output } = await openTerminal(workbench);
 
-	await input.pressSequentially("git add hello.txt && git commit -m \"First words\" && git log --oneline\n");
-	await expect(output).toContainText(/[0-9a-f]{7} First words/u, { "timeout": 30_000 });
+	await input.pressSequentially("git config user.name Ada && git add hello.txt && git add . && git add . && git commit -m \"First words\" && git log\n");
+	await expect(output).toContainText(/Author: Ada <[\s\S]*First words/u, { "timeout": 30_000 });
 });
 
 test("node runs a file with its arguments until it ends or Ctrl-C stops it, and ps lists it while it runs, for kill", async ({ page }) => {

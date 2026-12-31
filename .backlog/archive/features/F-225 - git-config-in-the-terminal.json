@@ -1,0 +1,6 @@
+{
+  "title": "git config in the terminal",
+  "why": "The terminal's git has no `config`, so a repository's settings are read and changed by editing .git/config, as an agent did on 2026-12-26 to point one at another remote.",
+  "parent": "F-51",
+  "went": "Built: git config reads a setting, sets it, takes it out (--unset) or lists them (--list), in any repository, with git's exit codes, in F-51. A commit nobody's signed in for is by the user.name and user.email it sets, in F-28."
+}

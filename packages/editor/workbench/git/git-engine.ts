@@ -24,6 +24,13 @@ export function setAuthor(source: typeof authorOf): void {
 	authorOf = source;
 }
 
+// Who a commit is by when nobody's signed in: who the repository's config says.
+async function configuredAuthor(): Promise<{ "name": string; "email": string }> {
+	const [name, email] = await Promise.all(["user.name", "user.email"].map(async (path) => getConfig({ "fs": fs, "dir": DIR, "path": path }) as Promise<string | undefined>));
+
+	return { "name": name ?? AUTHOR.name, "email": email ?? AUTHOR.email };
+}
+
 export async function recordIdentity(who: { "name": string; "email": string }): Promise<void> {
 	if (!fs.existsSync(DIR + "/.git")) {
 		return;
@@ -355,7 +362,7 @@ async function committed(message: string, staged: readonly string[], parent: Log
 		"fs": fs,
 		"dir": DIR,
 		"message": message,
-		"author": author ?? AUTHOR,
+		"author": author ?? await configuredAuthor(),
 		...merging === undefined
 			? {}
 			: {
@@ -869,7 +876,7 @@ async function mergeWith(branchName: string, theirs: string): Promise<Pulled> {
 			"theirs": merging,
 			"abortOnConflict": false,
 			"message": `Merge ${theirs.slice(0, 7)} into ${branchName}`,
-			"author": await authorOf().catch(() => undefined) ?? AUTHOR
+			"author": await authorOf().catch(() => undefined) ?? await configuredAuthor()
 		});
 		const changed = await changedBetween(from, merged.oid);
 
@@ -1176,9 +1183,20 @@ if (isEntry(import.meta)) {
 	await fs.promises.writeFile(`${DIR}/c.txt`, "c\n");
 	await add({ "fs": fs, "dir": DIR, "filepath": "b.txt" });
 
+	await setConfig({
+		"fs": fs,
+		"dir": DIR,
+		"path": "user.name",
+		"value": "Ada"
+	});
+
 	const { oid } = await commitSelection("a alone", [
 		{ "path": "a.txt" }
 	]);
+
+	// (nobody's signed in, so it's by who the config says)
+	assert.equal((await history(1))[0].author.name, "Ada");
+
 	const committedAs = async (path: string): Promise<string> => new TextDecoder().decode((await readBlob({
 		"fs": fs,
 		"dir": DIR,

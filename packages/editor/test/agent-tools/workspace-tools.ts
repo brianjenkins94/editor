@@ -253,6 +253,8 @@ test("the terminal's git shows a commit and what it changed, by any name git giv
 	assert.equal((await line("git add shown.txt && git commit -m 'shown: second'")).exitCode, 0);
 
 	assert.match((await line("git show")).output, /^commit [\da-f]{40}\nAuthor: .*\nDate: .*\n\n {4}shown: second\n\ndiff --git a\/shown\.txt b\/shown\.txt\n[\s\S]*\n\+two/u);
+	// (as git apply takes a file that's made)
+	assert.match((await line("git show HEAD~1")).output, /\ndiff --git a\/shown\.txt b\/shown\.txt\nnew file mode 100644\n--- \/dev\/null\n/u);
 	assert.match((await line("git show --stat HEAD")).output, / shown\.txt \| 1 \+\n 1 file changed, 1 insertions\(\+\), 0 deletions\(-\)$/u);
 	assert.match((await line("git show --name-only HEAD~1")).output, /shown: first\n\nshown\.txt$/u);
 	assert.match((await line("git log -1 --oneline --stat HEAD~1")).output, /^[\da-f]{7} shown: first\n shown\.txt \| 1 \+/u);

@@ -34,8 +34,11 @@ export default {
 			}
 		},
 		"ls": {
-			"summary": "What package.json declares.",
-			"aliases": ["list"]
+			"summary": "What package.json declares, or which of the packages named it does.",
+			"aliases": ["list"],
+			"options": {
+				"packages": { ...REST, "doc": "Only these, by name." }
+			}
 		},
 		"run": {
 			"summary": "Run a package.json script (none: list them).",

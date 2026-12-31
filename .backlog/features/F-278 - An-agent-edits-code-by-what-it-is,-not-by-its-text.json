@@ -1,0 +1,5 @@
+{
+  "title": "An agent edits code by what it is, not by its text",
+  "why": "files_edit finds the exact text it's given and replaces it, so an edit misses when the text has moved on, and says nothing of what it changed. The user, 2026-12-31: it should edit by the language server or BABLR, rather than arbitrary find and replace. The same day, building git config (F-225), ESLint's fixes as a file was saved broke the lines of a call just written, and the next edit, given it as it was written, wasn't found. An edit would name what it's to: a function, a method, an import, a statement in one, as TypeScript or BABLR's tree has it. What's under it is replaced, put before or after it, or taken out, whatever its spacing is now, and what doesn't parse is refused before it's written (F-274). A person's way there first: the same edits from the editor's own refactorings. Text neither reads, a README's, is still found by its text.",
+  "parent": "F-117"
+}

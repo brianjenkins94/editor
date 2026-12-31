@@ -4,12 +4,12 @@ import type { CommandHost, CommandResult, Handler } from "../../catalog";
 import type { Change, Where } from "./elsewhere";
 import { requestOnce } from "@brianjenkins94/hub";
 import { fs as zenfs } from "@zenfs/core";
-import { findRoot, add as gitAdd, init, listFiles, readCommit, version } from "isomorphic-git";
+import { findRoot, add as gitAdd, init, listFiles, readCommit, setConfig, version } from "isomorphic-git";
 import * as engine from "../../../git/git-engine";
 import { unifiedDiff } from "../../../git/git-service";
 import { fromBytes, toBytes } from "../../bytes";
 import { resolvePosix } from "../../paths";
-import { changesIn, cloneFrom, commitHere, pullFastForward, pushTo, repositoryOf, revParse, showBlob } from "./elsewhere";
+import { changesIn, cloneFrom, commitHere, pullFastForward, pushTo, repositoryOf, revParse, settingsOf, showBlob } from "./elsewhere";
 import { httpBackend } from "./http-backend";
 
 type Result = CommandResult;
@@ -29,6 +29,7 @@ const ANYWHERE = new Set([
 	"add",
 	"http-backend",
 	"clone",
+	"config",
 	"rev-parse",
 	"show"
 ]);
@@ -166,6 +167,17 @@ async function status(config: Juvy): Promise<Result> {
 
 const NOT_KNOWN = "(what it changed isn't known here: the clone's history ends at it. git fetch --deepen=1 brings the commit before)\n";
 
+// (git apply takes a file as made or deleted only where the diff says so)
+function modeOf(patch: string): string {
+	if (patch.startsWith("--- /dev/null\n")) {
+		return "new file mode 100644\n";
+	}
+
+	return /^--- .*\n\+\+\+ \/dev\/null\n/u.test(patch)
+		? "deleted file mode 100644\n"
+		: "";
+}
+
 // What changed, as it's asked for: each file's diff, or its name, or how many of its lines did.
 async function shownAs(config: Juvy, changes: Change[]): Promise<string> {
 	const sorted = changes.toSorted((left, right) => left.path.localeCompare(right.path));
@@ -190,7 +202,7 @@ async function shownAs(config: Juvy, changes: Change[]): Promise<string> {
 	if (config.get("stat") !== true) {
 		return patches.map(({ path, patch }) => (patch === ""
 			? ""
-			: `diff --git a/${path} b/${path}\n${patch}`)).join("");
+			: `diff --git a/${path} b/${path}\n${modeOf(patch)}${patch}`)).join("");
 	}
 
 	const counts = patches.map(function({ path, patch }) {
@@ -248,6 +260,58 @@ async function show(config: Juvy, where: Where, cwd: string): Promise<Result> {
 				"stderr": NOT_KNOWN
 			}
 		: ok(`${head}\n${await shownAs(config, changes.filter((change) => paths.length === 0 || paths.some((path) => under(change.path, path))))}`);
+}
+
+// A setting read, set or taken out, or all of them. (its exit codes are git's, which a script reads)
+async function settings(config: Juvy, where: Where): Promise<Result> {
+	const [name, value, ...rest] = config.get("setting") as string[];
+
+	if (config.get("list") === true) {
+		return ok((await settingsOf(where)).map((each) => `${each.name}=${each.value}\n`).join(""));
+	}
+
+	if (name === undefined || rest.length > 0 || (value !== undefined && (config.get("get") === true || config.get("unset") === true))) {
+		return fail("usage: git config [--get | --unset] <name>, git config <name> <value>, or git config --list", 129);
+	}
+
+	if (!/^[\w-]+\.(?:.+\.)?[a-z][\da-z-]*$/iu.test(name)) {
+		return fail(name.includes(".")
+			? `error: invalid key: ${name}`
+			: `error: key does not contain a section: ${name}`);
+	}
+
+	if (value !== undefined) {
+		await setConfig({
+			"fs": zenfs,
+			...where,
+			"path": name,
+			"value": value
+		});
+
+		return ok("");
+	}
+
+	// (a section's name and a setting's are the same in any case, and what's between them isn't)
+	const [section, ...within] = name.split(".");
+	const known = [section.toLowerCase(), ...within.slice(0, -1), within.at(-1).toLowerCase()].join(".");
+	const found = (await settingsOf(where)).findLast((each) => each.name === known);
+
+	if (config.get("unset") === true) {
+		if (found !== undefined) {
+			await setConfig({
+				"fs": zenfs,
+				...where,
+				"path": known,
+				"value": undefined
+			});
+		}
+
+		return { "stdout": "", "stderr": "", "exitCode": found === undefined ? 5 : 0 };
+	}
+
+	return found === undefined
+		? { "stdout": "", "stderr": "", "exitCode": 1 }
+		: ok(found.value + "\n");
 }
 
 async function diff(config: Juvy, cwd: string): Promise<Result> {
@@ -337,7 +401,7 @@ async function changedUnder(paths: string[], cwd: string): Promise<string[] | Re
 
 		const matched = unstaged.filter((change) => under(change.path, relative)).map((change) => change.path);
 
-		if (matched.length === 0 && !(await engine.workingContent(relative) !== "" || unstaged.some((change) => change.path === relative))) {
+		if (matched.length === 0 && !zenfs.existsSync(`${ROOT}/${relative}`)) {
 			return fail(`fatal: pathspec '${path}' did not match any files`, 128);
 		}
 
@@ -461,6 +525,16 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 			? 7
 			: undefined) + "\n"),
 		"show": async (config, ctx, leading) => show(config, await repositoryOf(ctx.cwd, leading["gitdir"]?.at(-1)), ctx.cwd),
+		"config": async (config, ctx, leading) => {
+			const said = await settings(config, await repositoryOf(ctx.cwd, leading["gitdir"]?.at(-1)));
+
+			// (where origin is shows outside the terminal too)
+			if (config.get("unset") === true || (config.get("setting") as string[]).length > 1) {
+				changed();
+			}
+
+			return said;
+		},
 		"status": async (config) => status(config),
 		"diff": async (config, ctx) => diff(config, ctx.cwd),
 		"log": async (config, ctx) => log(config, ctx.cwd),

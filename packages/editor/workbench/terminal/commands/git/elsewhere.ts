@@ -1,6 +1,6 @@
 import { isEntry } from "@brianjenkins94/util/env";
 import { fs } from "@zenfs/core";
-import { clone, commit, currentBranch, expandOid, fastForward, findRoot, getConfig, push, readBlob, readCommit, resolveRef, setConfig, TREE, walk } from "isomorphic-git";
+import { clone, commit, currentBranch, expandOid, fastForward, findRoot, getConfig, getConfigAll, push, readBlob, readCommit, resolveRef, setConfig, TREE, walk } from "isomorphic-git";
 import { resolvePosix } from "../../paths";
 import { LOCAL, localHttp } from "./http-backend";
 
@@ -97,6 +97,43 @@ export async function showBlob(where: Where, object: string): Promise<Uint8Array
 		"oid": await revParse(where, object.slice(0, split)),
 		"filepath": object.slice(split + 1)
 	})).blob;
+}
+
+// What a repository's config sets, each by its name as git gives one: remote.origin.url. (isomorphic-git reads a value by
+// its name, and doesn't say which names there are)
+export async function settingsOf(where: Where): Promise<{ "name": string; "value": string }[]> {
+	const file = `${"gitdir" in where
+		? where.gitdir
+		: where.dir + "/.git"}/config`;
+	const names = new Set<string>();
+	let section = "";
+
+	for (const line of (await fs.promises.readFile(file, "utf8")).split("\n")) {
+		const header = /^\s*\[(?<name>[\w.-]+)(?:\s+"(?<within>.*)")?\]/u.exec(line);
+		const key = /^\s*(?<key>[a-z][\da-z-]*)\s*(?:=|$)/iu.exec(line);
+
+		if (header !== null) {
+			section = [
+				header.groups["name"].toLowerCase(),
+				header.groups["within"]
+			].filter((each) => each !== undefined).join(".");
+		} else if (key !== null) {
+			names.add(`${section}.${key.groups["key"].toLowerCase()}`);
+		}
+	}
+
+	const settings: { "name": string; "value": string }[] = [];
+
+	for (const name of names) {
+		for (const value of await getConfigAll({ "fs": fs, ...where, "path": name })) {
+			settings.push({
+				"name": name,
+				"value": String(value)
+			});
+		}
+	}
+
+	return settings;
 }
 
 // (where a remote's path is reached)
@@ -226,6 +263,19 @@ if (isEntry(import.meta)) {
 		"path": "remote.origin.fetch",
 		"value": "+refs/heads/*:refs/remotes/origin/*"
 	});
+
+	// What's set is listed as git names it, what's between a section and its setting kept as it is.
+	await setConfig({
+		"fs": fs,
+		"dir": "/work",
+		"path": "branch.Feature/v1.2.remote",
+		"value": "origin"
+	});
+	assert.deepEqual((await settingsOf({ "dir": "/work" })).filter(({ name }) => !name.startsWith("core.")), [
+		{ "name": "remote.origin.fetch", "value": "+refs/heads/*:refs/remotes/origin/*" },
+		{ "name": "remote.origin.url", "value": "/remote/repo.git" },
+		{ "name": "branch.Feature/v1.2.remote", "value": "origin" }
+	]);
 
 	// A push to an empty repository at a path makes its branch there, as git-push.ts's test reads it back.
 	const first = await committed("/work", "a.txt", "one\n");

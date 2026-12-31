@@ -129,10 +129,11 @@ function GitPanel({ diff, needed, hub, headerEnd }: { "diff": ReturnType<typeof 
 		diff.view.change = { "before": head, "after": working, "rows": rows, "leftOut": leftOutOf(path, rows) };
 	};
 
-	const refresh = async (options?: { "timeoutMs": number }): Promise<void> => {
-		const { "files": next } = await rpc.request("git.status", undefined, options) as { "files": GitFileChange[] };
+	const refresh = async (): Promise<void> => {
+		// (asked as the shell loads, before VS Code is there to answer)
+		const { "files": next } = await rpc.request("git.status", undefined, { "timeoutMs": 120_000, "waitForResponderMs": 120_000 }) as { "files": GitFileChange[] };
 
-		setWaiting(await (rpc.request("git.waiting", undefined, options) as Promise<number | undefined>).then((count) => count ?? 0, () => 0));
+		setWaiting(await (rpc.request("git.waiting") as Promise<number | undefined>).then((count) => count ?? 0, () => 0));
 
 		const stillChanged = (path: string): boolean => next.some((file) => file.path === path);
 
@@ -195,19 +196,7 @@ function GitPanel({ diff, needed, hub, headerEnd }: { "diff": ReturnType<typeof 
 
 		const off = hub.subscribe("git.changed", refreshLater);
 
-		void (async () => {
-			for (let attempt = 0; attempt < 20; attempt += 1) {
-				try {
-					await refresh({ "timeoutMs": 1500 });
-
-					return;
-				} catch {
-					await new Promise((resolve) => {
-						setTimeout(resolve, 500);
-					});
-				}
-			}
-		})();
+		refreshLater();
 
 		return () => {
 			diff.close.removeEventListener("click", hideOverlay);

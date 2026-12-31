@@ -28,11 +28,12 @@ const REFUSED = 10;
 
 const EXCLUDE = "{**/node_modules/**,**/.git/**}";
 
-const EXCLUDE_REFS = `{**/node_modules/**,**/.git/**,${REFS_DIR}/**}`;
+// (kept runs and evidence quote the code they're of)
+const EXCLUDE_REFS = `{**/node_modules/**,**/.git/**,.silo/**,${REFS_DIR}/**}`;
 
 function excludeFor(pattern: string): string | null {
 	// (nothing left out: VS Code's own excludes, files.exclude, hide node_modules from what names it)
-	if (/\.silo\/local|node_modules|\.git\//u.test(pattern)) {
+	if (/\.silo\/|node_modules|\.git\//u.test(pattern)) {
 		return null;
 	}
 
