@@ -69,9 +69,7 @@ after(async () => {
 });
 
 async function found(locator) {
-	return locator.evaluateAll === undefined
-		? page.evaluate((steps) => globalThis.__engine.resolve(document, steps).map((element) => element.dataset.i), locator.steps)
-		: locator.evaluateAll((elements) => elements.map((element) => element.dataset.i));
+	return locator.evaluateAll((elements) => elements.map((element) => element.dataset.i));
 }
 
 // One Playwright call, made on both sides.
@@ -256,6 +254,14 @@ test("evaluate: a function of the element, run on the page", async () => {
 
 	assert.equal(await read(ours), "/cart!");
 	assert.equal(await read(ours), await read(page));
+
+	// (of all of them: none too, without waiting for one)
+	for (const selector of ["a", "nothing"]) {
+		const all = async (where) => where.locator(selector).evaluateAll((elements, more) => [elements.length, ...elements.map((element) => element.getAttribute("href") + more)], "?");
+
+		assert.deepEqual(await all(ours), await all(page));
+	}
+
 	await assert.rejects(ours.getByRole("link").first().evaluate(() => {
 		throw new Error("Unable to read it.");
 	}), /Unable to read it\./u);

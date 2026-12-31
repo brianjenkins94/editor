@@ -7,10 +7,10 @@
 import type { Action, ClickOptions, MouseButton, MouseMove, Op, Outcome, Step, TextMatch } from "./engine";
 import type { Fetched, FetchInit } from "./request";
 import type { Asked, Found } from "./expect";
-import type { RouteAnswer, Routed, RouteEntry, RouteMatch, UrlMatcher } from "./route";
+import type { ReadFile, RouteAnswer, Routed, RouteEntry, RouteMatch, UrlMatcher } from "./route";
 import { expecting, quoted } from "./expect";
 import { APIRequestContext } from "./request";
-import { crossing, handle, matches } from "./route";
+import { crossing, handle, matches, Routes } from "./route";
 
 /** Where a page's ops run, how it's navigated, and where its test's own requests are made (request.ts). */
 export interface Size { "width": number; "height": number }
@@ -40,6 +40,8 @@ export interface Driver {
 	"routed"?: () => Promise<Routed[] | undefined>;
 	/** A held request answered. */
 	"answer"?: (id: string, answer: RouteAnswer) => Promise<void>;
+	/** A file of the run's, which a route is fulfilled with. */
+	"read"?: ReadFile;
 }
 
 /** A timeout passing, as Playwright's TimeoutError. */
@@ -508,7 +510,9 @@ export class Page extends Finder {
 		return this.andHeard(this.locator(selector).first().textContent(options));
 	}
 
-	private readonly routes: RouteEntry[] = [];
+	private readonly routes = new Routes();
+	/** Its context's: its own come before them. */
+	private inherited: Routes | undefined;
 	private answering = false;
 
 	/** Playwright's `page.route`: the page's requests `url` matches handled by `handler` (route.ts), `times` of them or all. */
@@ -517,45 +521,48 @@ export class Page extends Finder {
 			throw new Error("page.route: this page's requests can't be routed");
 		}
 
-		this.routes.push({ "url": url, "handler": handler, "left": options.times ?? Infinity });
+		this.routes.add(url, handler, options.times);
 		await this.routesChanged();
+	}
 
-		if (!this.answering) {
+	/** Its routes for `url` taken away: `handler`'s, or every one. */
+	public async unroute(url: UrlMatcher, handler?: RouteEntry["handler"]): Promise<void> {
+		this.routes.remove(url, handler);
+		await this.routesChanged();
+	}
+
+	public async unrouteAll(): Promise<void> {
+		this.routes.keep(() => false);
+		await this.routesChanged();
+	}
+
+	/** Its context's routes, as they are now (route.ts's contextRoutes). */
+	public async inherit(routes: Routes): Promise<void> {
+		this.inherited = routes;
+		await this.routesChanged();
+	}
+
+	private everyRoute(): RouteEntry[] {
+		return [...this.inherited?.entries ?? [], ...this.routes.entries];
+	}
+
+	private async routesChanged(): Promise<void> {
+		for (const each of [this.routes, this.inherited]) {
+			each?.keep(({ left }) => left > 0);
+		}
+
+		await this.driver.routes?.(this.everyRoute().map(({ url }) => crossing(url)));
+
+		if (!this.answering && this.everyRoute().length > 0) {
 			this.answering = true;
 			void this.answerHeld();
 		}
 	}
 
-	/** Its routes for `url` taken away: `handler`'s, or every one. */
-	public async unroute(url: UrlMatcher, handler?: RouteEntry["handler"]): Promise<void> {
-		for (let index = this.routes.length - 1; index >= 0; index--) {
-			if (this.routes[index].url === url && (handler === undefined || this.routes[index].handler === handler)) {
-				this.routes.splice(index, 1);
-			}
-		}
-
-		await this.routesChanged();
-	}
-
-	public async unrouteAll(): Promise<void> {
-		this.routes.length = 0;
-		await this.routesChanged();
-	}
-
-	private async routesChanged(): Promise<void> {
-		for (let index = this.routes.length - 1; index >= 0; index--) {
-			if (this.routes[index].left <= 0) {
-				this.routes.splice(index, 1);
-			}
-		}
-
-		await this.driver.routes?.(this.routes.map(({ url }) => crossing(url)));
-	}
-
 	/** While it has routes: what's held for them, each answered by them as it comes. */
 	private async answerHeld(): Promise<void> {
 		try {
-			while (!this.closed && this.routes.length > 0) {
+			while (!this.closed && this.everyRoute().length > 0) {
 				const held = await this.driver.routed?.();
 
 				if (held === undefined) {
@@ -563,10 +570,10 @@ export class Page extends Finder {
 				}
 
 				for (const each of held) {
-					void handle(this.routes, each).then(async (answer) => {
+					void handle(this.everyRoute(), each, undefined, this.driver.read).then(async (answer) => {
 						await this.driver.answer?.(each.id, answer);
 
-						if (this.routes.some(({ left }) => left <= 0)) {
+						if (this.everyRoute().some(({ left }) => left <= 0)) {
 							await this.routesChanged();
 						}
 					});
@@ -693,6 +700,11 @@ export class Locator extends Finder {
 	/** What `fn` returns of the element, run on the page. */
 	public async evaluate<T>(fn: ((element: never, arg: never) => T) | string, arg?: unknown, options: ActionOptions = {}): Promise<Awaited<T>> {
 		return await this.waited("evaluate", [typeof fn === "function" ? String(fn) : `() => (${fn})`, arg], options) as Awaited<T>;
+	}
+
+	/** What `fn` returns of every element it finds now, none too, run on the page. */
+	public async evaluateAll<T>(fn: ((elements: never, arg: never) => T) | string, arg?: unknown): Promise<Awaited<T>> {
+		return await this.now("evaluateAll", [typeof fn === "function" ? String(fn) : `() => (${fn})`, arg]) as Awaited<T>;
 	}
 
 	/** Ask once (no waiting): an answer that's true now, or not (isVisible, count…). */

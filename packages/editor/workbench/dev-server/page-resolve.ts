@@ -101,10 +101,11 @@ function wholeName(specifier: string, importer: string, address: string, address
 		: specifier + ending;
 }
 
-// Where a page's imports are, where its import map can't say: a package the importing file's own package.json has and the
-// page's hasn't, a file inside a package, a package's stylesheet, which a browser takes only as a module, and what the
-// config's plugins make. The last two have an address of the server's own, which `load` answers with a module's code, and
-// its file where it's one's.
+// Where a module's imports are, written in it as Vite does, since a worker has no import map: a package's where the page's
+// import map has it, so it's one module either way, and what the map can't say, a package the importing file's own
+// package.json has and the page's hasn't, a file inside a package, a package's stylesheet, which a browser takes only as a
+// module, and what the config's plugins make. The last two have an address of the server's own, which `load` answers with a
+// module's code, and its file where it's one's.
 export function createPageResolver(workspace: string, address: string, imports: () => Record<string, string>, ask: (asked: Asked) => Promise<Answered>, addressOf: (file: string) => string | undefined) {
 	const made = new Map<string, Promise<Answered>>();
 	const declared = new Map<string, Record<string, string>>();
@@ -139,10 +140,9 @@ export function createPageResolver(workspace: string, address: string, imports: 
 				return undefined;
 			}
 
-			const own = addressIn(imports(), specifier) === undefined
+			const from = addressIn(imports(), specifier) === undefined
 				? importsFrom(importer)
-				: undefined;
-			const from = own ?? imports();
+				: imports();
 			const mapped = addressIn(from, specifier);
 
 			if (mapped !== undefined) {
@@ -150,9 +150,7 @@ export function createPageResolver(workspace: string, address: string, imports: 
 					return address + STYLES + encodeURIComponent(mapped);
 				}
 
-				return fileAt(from, specifier) ?? (own === undefined
-					? undefined
-					: mapped);
+				return fileAt(from, specifier) ?? mapped;
 			}
 
 			const making = made.get(specifier) ?? ask({ "specifier": specifier, "importer": importer });
@@ -206,13 +204,14 @@ if (isEntry(import.meta)) {
 		}, (file) => file.slice(root.length));
 		const main = `${root}/app/main.ts`;
 
-		// What the import map has is the browser's to find, but for a stylesheet, which the server makes a module of.
-		assert.equal(await resolver.resolve("ms", main), undefined);
+		// A package is where the import map has it, for a worker, which has none, and its stylesheet is a module the server makes.
+		assert.equal(await resolver.resolve("ms", main), "https://esm.sh/ms@2.1.3?dev");
+		assert.equal(await resolver.resolve("ms/one", main), "https://esm.sh/ms@2.1.3&dev/one");
 		assert.equal(await resolver.resolve("./ms.css", main), undefined);
 		assert.equal((await resolver.resolve("ms/all.css", main)).startsWith("/at/@css/"), true);
 		assert.match((await resolver.load(await resolver.resolve("ms/all.css", main).then((at) => at.slice("/at".length)))).code, /new URL\("https:\/\/esm\.sh\/ms@2\.1\.3&dev\/all\.css"/u);
 
-		// Nor is a file inside a package, which comes unbundled, so what two of them share is one module.
+		// A file inside a package comes unbundled, so what two of them share is one module.
 		assert.equal(await resolver.resolve("ms/dist/one.js", main), "https://esm.sh/ms@2.1.3/dist/one.js?dev&bundle=false");
 
 		// What the page's package.json hasn't is found by the importing file's.

@@ -17,7 +17,7 @@ import { profileTimes, tookTimes } from "../profile-times";
 import { inlineSourceMap, originalPosition } from "../profile-times/sourcemap";
 import { startRun } from "../runs";
 import { importsOf, packageAt, withProcess } from "./page-imports";
-import { compiled, plain } from "./page-module";
+import { compiled, placed, plain } from "./page-module";
 import { createPagePlugins } from "./page-plugins";
 import { createPageResolver, jsxSourceOf } from "./page-resolve";
 import { breakpointsOf } from "./page-stops";
@@ -215,8 +215,15 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 
 				const { pathname } = new URL(url, "http://localhost");
 
-				if (response.statusCode === 200 && /\.m?js$/u.test(pathname) && packageAt(workspace, pathname) !== undefined && imports?.["node:process"] !== undefined) {
-					const body = Buffer.from(withProcess(Buffer.from(response.body).toString("utf8")));
+				const own = response.statusCode === 200 && /\.m?js$/u.test(pathname)
+					? packageAt(workspace, pathname)
+					: undefined;
+
+				if (own !== undefined) {
+					const code = Buffer.from(response.body).toString("utf8");
+					const body = Buffer.from(await placed(imports?.["node:process"] === undefined
+						? code
+						: withProcess(code), async (specifier) => resolver.resolve(specifier, own.folder + pathname.slice(own.address.length))));
 
 					response = { ...response, "headers": { ...response.headers, "Content-Length": String(body.length) }, "body": body };
 				}

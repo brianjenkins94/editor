@@ -195,6 +195,34 @@ export function installPageTap(channel: string, named: string): void {
 		}
 	}, true);
 
+	// A worker that fails tells only the page's own object for it, and one that couldn't load says nothing of why.
+	globalThis.Worker = new Proxy(Worker, {
+		"construct": (target, args: [string | URL, WorkerOptions?], newTarget) => {
+			const worker = Reflect.construct(target, args, newTarget) as Worker;
+
+			worker.addEventListener("error", (event) => {
+				const thrown = event instanceof ErrorEvent;
+
+				// (once the page's own listeners have had it)
+				setTimeout(() => {
+					if (!event.defaultPrevented) {
+						say({
+							"level": "error",
+							"message": thrown
+								? event.message
+								: `Unable to load a worker, ${pathOf(String(args[0]))}, or something it imports`,
+							"uncaught": thrown
+								? { "url": event.filename, "line": event.lineno, "column": event.colno }
+								: {}
+						});
+					}
+				});
+			});
+
+			return worker;
+		}
+	});
+
 	// (each thing the page asked for, once it's answered: the browser's own console names one refused, and nothing it throws does)
 	new PerformanceObserver((list) => {
 		for (const { name, responseStatus } of list.getEntries() as PerformanceResourceTiming[]) {

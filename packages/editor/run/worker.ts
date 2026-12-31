@@ -619,7 +619,7 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	// (the run's Request and Response keep every header, as Node's do: a program and the packages it loads see them)
 	Object.assign(globalThis, {
-		"__editorPlaywright": editorPlaywright(linked, async () => pagesRan()),
+		"__editorPlaywright": editorPlaywright(linked, async () => pagesRan(), async (path) => fs.promises.readFile(resolved(packages.getProcess().cwd(), path))),
 		"__editorWrangler": wranglerHost,
 		"__editorEsbuild": { "version": esbuildVersion, "on": esbuildOn, "off": esbuildOff },
 		"Request": Request,

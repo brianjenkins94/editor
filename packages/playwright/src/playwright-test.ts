@@ -265,16 +265,21 @@ const BUILT_IN = withFixtures(new Map(), {
 
 		const options = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
 		const pages = [];
+		const { join, ...routing } = host.contextRoutes();
 		let failure;
 
 		sayUnmet(options);
 		await use({
 			"newPage": async () => {
-				pages.push(host.page(options));
+				const page = host.page(options);
 
-				return pages.at(-1);
+				pages.push(page);
+				await join(page);
+
+				return page;
 			},
-			"pages": () => [...pages]
+			"pages": () => [...pages],
+			...routing
 		});
 
 		// (their windows, done with as the test ends; a failed test's left open, to look at: only the last window left stays, its

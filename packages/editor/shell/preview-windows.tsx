@@ -21,6 +21,7 @@ import { CAN_PROFILE, createPreviewProfiler, installPreviewProfiler, PROFILE_MS 
 import { installPreviewReports } from "./preview-reports";
 import { installPreviewRoutes } from "./preview-routes";
 import { installPreviewStyles } from "./preview-styles";
+import { installPreviewTop } from "./preview-top";
 import "theme/components/button";
 import "theme/components/input";
 
@@ -476,6 +477,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		}
 	});
 
+	installPreviewTop();
 	installPreviewReports(hub, (window) => windowAt({ "key": window.slice(PREVIEW_WINDOW.length) })?.querySelector<BrowserFrame>("browser-frame") ?? undefined);
 	installPreviewCdp(hub, (asked) => {
 		const element = windowAt(asked);

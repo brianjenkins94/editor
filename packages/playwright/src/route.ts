@@ -1,5 +1,5 @@
 /**
- * Playwright's `page.route`: a page's requests that a route's URL matches are held — by whoever drives the page, its
+ * Playwright's `page.route` and `context.route`: a page's requests that a route's URL matches are held — by whoever drives the page, its
  * service worker in the editor — until the route's handler answers them: fulfilled with a response of its own,
  * continued to where they were going, aborted, or passed to the route before it (`fallback`). A route's URL crosses
  * to the driver (a glob, a RegExp) so only what it matches is held; a predicate's is decided here, so with one, every
@@ -159,8 +159,35 @@ export interface FulfillOptions {
 	"headers"?: Record<string, string>;
 	"contentType"?: string;
 	"body"?: string | Uint8Array;
+	/** A file whose bytes are the body, from the run's folder where it's relative. */
+	"path"?: string;
 	"json"?: unknown;
 }
+
+/** What a file fulfilled with is, by its name's ending. */
+const TYPES: Record<string, string> = {
+	"css": "text/css",
+	"gif": "image/gif",
+	"htm": "text/html",
+	"html": "text/html",
+	"jpeg": "image/jpeg",
+	"jpg": "image/jpeg",
+	"js": "text/javascript",
+	"json": "application/json",
+	"mjs": "text/javascript",
+	"mp3": "audio/mpeg",
+	"ogg": "audio/ogg",
+	"png": "image/png",
+	"svg": "image/svg+xml",
+	"txt": "text/plain",
+	"wasm": "application/wasm",
+	"wav": "audio/wav",
+	"webp": "image/webp",
+	"woff2": "font/woff2",
+	"xml": "text/xml"
+};
+
+export type ReadFile = (path: string) => Promise<Uint8Array>;
 
 /** What a handler does with a held request (Playwright's Route): one answer, or `fallback` to the route before. */
 class Route {
@@ -172,9 +199,11 @@ class Route {
 	});
 
 	private readonly held: Routed;
+	private readonly read: ReadFile | undefined;
 
-	public constructor(held: Routed) {
+	public constructor(held: Routed, read?: ReadFile) {
 		this.held = held;
+		this.read = read;
 	}
 
 	public request(): Request {
@@ -202,6 +231,13 @@ class Route {
 		if (options.json !== undefined) {
 			body = new TextEncoder().encode(JSON.stringify(options.json));
 			headers["content-type"] ??= "application/json";
+		} else if (options.path !== undefined) {
+			if (this.read === undefined) {
+				throw new Error("route.fulfill: this page's run has no files to fulfill with");
+			}
+
+			body = await this.read(options.path);
+			headers["content-type"] ??= TYPES[options.path.slice(options.path.lastIndexOf(".") + 1).toLowerCase()] ?? "application/octet-stream";
 		} else {
 			body = typeof options.body === "string" ? new TextEncoder().encode(options.body) : options.body ?? new Uint8Array();
 		}
@@ -241,17 +277,70 @@ export interface RouteEntry {
 	"left": number;
 }
 
+/** The routes of a page, or of a context, which are each of its pages'. */
+export class Routes {
+	public readonly entries: RouteEntry[] = [];
+
+	public add(url: UrlMatcher, handler: RouteEntry["handler"], times = Infinity): void {
+		this.entries.push({ "url": url, "handler": handler, "left": times });
+	}
+
+	/** Those for `url` taken away: `handler`'s, or every one. */
+	public remove(url: UrlMatcher, handler?: RouteEntry["handler"]): void {
+		this.keep((each) => each.url !== url || (handler !== undefined && each.handler !== handler));
+	}
+
+	public keep(wanted: (entry: RouteEntry) => boolean): void {
+		this.entries.splice(0, this.entries.length, ...this.entries.filter(wanted));
+	}
+}
+
+/** A page as its context's routes reach it. */
+interface Inheriting { "isClosed": () => boolean; "inherit": (routes: Routes) => Promise<void> }
+
+/** Playwright's `context.route`, `unroute` and `unrouteAll`: what they say of a context is so of its pages, each that `join`s it. */
+export function contextRoutes() {
+	const routes = new Routes();
+	const pages: Inheriting[] = [];
+	const changed = async (): Promise<void> => {
+		await Promise.all(pages.filter((page) => !page.isClosed()).map(async (page) => page.inherit(routes)));
+	};
+
+	return {
+		"join": async (page: Inheriting): Promise<void> => {
+			pages.push(page);
+
+			if (routes.entries.length > 0) {
+				await page.inherit(routes);
+			}
+		},
+		"route": async (url: UrlMatcher, handler: RouteEntry["handler"], options: { "times"?: number } = {}): Promise<void> => {
+			routes.add(url, handler, options.times);
+			await changed();
+		},
+		"unroute": async (url: UrlMatcher, handler?: RouteEntry["handler"]): Promise<void> => {
+			routes.remove(url, handler);
+			await changed();
+		},
+		"unrouteAll": async (): Promise<void> => {
+			routes.keep(() => false);
+			await changed();
+		}
+	};
+}
+
 /**
- * A held request handled by the page's routes, the newest first, as Playwright's: each matching handler until one
- * answers rather than falls back; none left, it goes where it was going. A handler that throws aborts it.
+ * A held request handled by `routes`, the newest first, as Playwright's: each matching handler until one
+ * answers rather than falls back; none left, it goes where it was going. A handler that throws aborts it. `read` reads
+ * a file one is fulfilled with.
  */
-export async function handle(routes: RouteEntry[], held: Routed, base?: string): Promise<RouteAnswer> {
+export async function handle(routes: RouteEntry[], held: Routed, base?: string, read?: ReadFile): Promise<RouteAnswer> {
 	for (const entry of routes.toReversed()) {
 		if (entry.left <= 0 || !matches(entry.url, held.url, base)) {
 			continue;
 		}
 
-		const route = new Route(held);
+		const route = new Route(held, read);
 
 		entry.left -= 1;
 

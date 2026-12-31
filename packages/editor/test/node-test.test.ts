@@ -21,7 +21,7 @@ async function ran(body, { node = false, playwright = false, flags = [], files =
 		await fs.copyFile(new URL("../../almostnode/node-test.ts", import.meta.url), path.join(folder, "node-test.ts"));
 		await fs.copyFile(new URL("../../playwright/src/playwright.ts", import.meta.url), path.join(folder, "playwright.ts"));
 		await fs.writeFile(path.join(folder, "playwright-test.ts"), fs.readFileSync(new URL("../../playwright/src/playwright-test.ts", import.meta.url)).replace("from \"node:test\"", "from \"./node-test.ts\"").replace("from \"playwright\"", "from \"./playwright.ts\""));
-		await fs.writeFile(path.join(folder, "host.mjs"), "globalThis.__editorPlaywright = { \"page\": () => ({}), \"release\": async () => {}, \"devices\": { \"iPhone 13\": { \"viewport\": { \"width\": 390 } } } };\n");
+		await fs.writeFile(path.join(folder, "host.mjs"), "globalThis.__editorPlaywright = { \"page\": () => ({}), \"release\": async () => {}, \"contextRoutes\": () => ({ \"join\": async () => {} }), \"devices\": { \"iPhone 13\": { \"viewport\": { \"width\": 390 } } } };\n");
 		await fs.writeFile(path.join(folder, "tests.mjs"), playwright
 			? `import "./host.mjs";\nimport { devices, mergeTests, test } from "./playwright-test.ts";\n${body}\n`
 			: `import test from ${JSON.stringify(node ? "node:test" : "./node-test.ts")};\n${body}\n`);

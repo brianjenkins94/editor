@@ -9,6 +9,7 @@ const host = globalThis.__editorPlaywright;
 // A context: the pages it made, closed with it.
 function contextOf(browser, options) {
 	const pages = [];
+	const { join, ...routing } = host.contextRoutes();
 	const unmet = host.unmet?.(options) ?? [];
 
 	if (unmet.length > 0) {
@@ -16,6 +17,7 @@ function contextOf(browser, options) {
 	}
 
 	const context = {
+		...routing,
 		"browser": () => browser,
 		"pages": () => [...pages],
 		"newPage": async function() {
@@ -24,6 +26,7 @@ function contextOf(browser, options) {
 			// (a window of its own, as a launched browser's page starts blank, not the preview that's open)
 			await page.goto("about:blank");
 			pages.push(page);
+			await join(page);
 
 			return page;
 		},

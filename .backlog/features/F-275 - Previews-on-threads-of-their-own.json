@@ -1,0 +1,9 @@
+{
+  "title": "Previews on threads of their own",
+  "why": "Every preview's page is the editor's own origin (F-65), so the browser runs them all, and the editor, on one thread, and each slows the others. Two windows onto games' war2 take about 11 s to be back in their match after a save, where one takes about 7 (2026-12-30). A page from another origin gets a thread of its own, and is kept out of the editor's window too, but that needs a host that gives a second origin, as F-73's Worker can and GitHub Pages can't, and what the shell does in a page's window directly (Playwright's calls, its profile, its errors) would have to be asked of the page instead.",
+  "needs": [
+    "F-23",
+    "F-65",
+    "F-73"
+  ]
+}

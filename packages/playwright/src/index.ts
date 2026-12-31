@@ -10,5 +10,5 @@ export type { Driver, Size } from "./locator";
 export { Locator, Page, TimeoutError } from "./locator";
 export type { Fetched, FetchInit, RequestOptions } from "./request";
 export type { FulfillOptions, RouteAnswer, Routed, RouteMatch, UrlMatcher } from "./route";
-export { matchesCrossed } from "./route";
+export { contextRoutes, matchesCrossed } from "./route";
 export { APIRequestContext, fetched, requestInit } from "./request";

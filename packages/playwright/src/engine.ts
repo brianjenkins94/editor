@@ -34,7 +34,7 @@ export interface Op {
 }
 
 export type Action =
-	| "count" | "allTextContents" | "allInnerTexts"
+	| "count" | "allTextContents" | "allInnerTexts" | "evaluateAll"
 	| "textContent" | "innerText" | "innerHTML" | "inputValue" | "getAttribute" | "boundingBox"
 	| "isVisible" | "isHidden" | "isEnabled" | "isDisabled" | "isChecked" | "isEditable"
 	// (an assertion, asked of what's found: expect.ts)
@@ -947,7 +947,7 @@ function focused(document: Document): Element {
 }
 
 const POINTER_ACTIONS = new Set<Action>(["click", "dblclick", "hover", "check", "uncheck"]);
-const MANY = new Set<Action>(["count", "allTextContents", "allInnerTexts", "waitFor"]);
+const MANY = new Set<Action>(["count", "allTextContents", "allInnerTexts", "evaluateAll", "waitFor"]);
 
 const ofMany = ({ expression }: Asked): boolean => expression === "to.have.count" || expression.endsWith(".array");
 /** What holds of an element that isn't there. */
@@ -1116,6 +1116,11 @@ function innermost(element: Element | null): Element | null {
 	return inner === null ? element : innermost(inner);
 }
 
+/** What `source`, a function, returns of `given` in `view`, its own window. */
+function called(view: Window, source: unknown, ...given: unknown[]): unknown {
+	return (view as Window & { "eval": (code: string) => (...args: unknown[]) => unknown }).eval(`(${String(source)})`)(...given);
+}
+
 /** Answer `op` once in `document` (see the header). */
 export function run(document: Document, op: Op): Outcome {
 	keepFocus(document);
@@ -1149,6 +1154,7 @@ export function run(document: Document, op: Op): Outcome {
 			case "count": return { "done": true, "value": found.length };
 			case "allTextContents": return { "done": true, "value": found.map((element) => element.textContent ?? "") };
 			case "allInnerTexts": return { "done": true, "value": found.map((element) => (element as HTMLElement).innerText ?? "") };
+			case "evaluateAll": return { "done": true, "value": called(found.length === 0 ? document.defaultView : windowOf(found[0]), args[0], found, args[1]) };
 			default: {
 				// waitFor({ state }): attached, detached, visible (the default) or hidden
 				const state = (args[0] as { "state"?: string } | undefined)?.state ?? "visible";
@@ -1186,8 +1192,7 @@ export function run(document: Document, op: Op): Outcome {
 		case "innerHTML": return { "done": true, "value": element.innerHTML };
 		case "ariaSnapshot": return { "done": true, "value": injected(element.ownerDocument).ariaSnapshot(element, { "mode": "default" }) };
 		case "getAttribute": return { "done": true, "value": element.getAttribute(String(args[0])) };
-		// (in its own window, its source a function of the element and what it's given)
-		case "evaluate": return { "done": true, "value": (windowOf(element) as Window & { "eval": (code: string) => (element: Element, arg: unknown) => unknown }).eval(`(${String(args[0])})`)(element, args[1]) };
+		case "evaluate": return { "done": true, "value": called(windowOf(element), args[0], element, args[1]) };
 		case "boundingBox": {
 			if (!isVisible(element)) {
 				return { "done": true, "value": null };

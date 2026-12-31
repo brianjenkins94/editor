@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 import { launchChromium } from "@brianjenkins94/util/playwright/chromium";
 
 const { Page } = await import("../src");
-const { crossing, matchesCrossed } = await import("../src/route");
+const { contextRoutes, crossing, matchesCrossed } = await import("../src/route");
 
 let browser;
 let server;
@@ -161,6 +161,33 @@ test("the newest route answers first; fallback hands it to the one before; times
 	assert.deepEqual(await hold(held("5", "http://x/elsewhere")), { "continue": true });
 
 	await page.unrouteAll();
+});
+
+test("a context's routes are its pages', whichever came first, after each page's own, and a file is an answer", async () => {
+	const [one, two] = [shell(), shell()];
+	const [first, second] = [
+		new Page({ ...one.driver, "read": async (path) => new TextEncoder().encode(`the file ${path}`) }),
+		new Page(two.driver)
+	];
+	const context = contextRoutes();
+
+	await context.join(first);
+	await context.route(/\/maps\//u, async (route) => route.fulfill({ "path": "assets/map one.json" }));
+	await context.route("**/said", async (route) => route.fulfill({ "body": "the context's" }));
+	await context.join(second);
+	await first.route("**/said", async (route) => route.fulfill({ "body": "its own" }));
+
+	const map = await one.hold(held("1", "http://x/maps/one"));
+
+	assert.equal(text(map), "the file assets/map one.json");
+	assert.equal(map.fulfill.headers["content-type"], "application/json");
+	assert.equal(text(await one.hold(held("2", "http://x/said"))), "its own");
+	assert.equal(text(await two.hold(held("3", "http://x/said"))), "the context's");
+
+	await context.unrouteAll();
+	assert.equal(text(await one.hold(held("4", "http://x/said"))), "its own");
+	assert.deepEqual(await one.hold(held("5", "http://x/maps/one")), { "continue": true });
+	await first.unrouteAll();
 });
 
 test("what a handler reads of the request, and continue, abort and fulfill's own headers and bytes", async () => {

@@ -15,7 +15,8 @@ const ANSWERS: ({ "value": PreviewAnswer } & Choice)[] = [
 	{ "label": "Always deny", "value": "deny-always", "appearance": "plain", "hint": "A rule in your policy, for this and the rest of its site" }
 ];
 
-export async function askInWindow(element: HTMLElement, { capability, resource }: PreviewAsk): Promise<PreviewAnswer> {
+// (a page that's gone asks nothing: `unwatched`, so what its next one calls is asked about for itself)
+export async function askInWindow(element: HTMLElement, { capability, resource }: PreviewAsk): Promise<PreviewAnswer | "unwatched"> {
 	let holder = element.querySelector<HTMLElement>(":scope > [data-preview-asks]");
 
 	if (holder === null) {
@@ -25,7 +26,8 @@ export async function askInWindow(element: HTMLElement, { capability, resource }
 		element.append(holder);
 	}
 
-	const { promise, resolve } = Promise.withResolvers<PreviewAnswer>();
+	const { promise, resolve } = Promise.withResolvers<PreviewAnswer | "unwatched">();
+	const gone = new AbortController();
 	const callout = actionCallout({
 		"label": `This app wants to ${WHAT[capability] ?? capability}${resource === ""
 			? ""
@@ -35,10 +37,12 @@ export async function askInWindow(element: HTMLElement, { capability, resource }
 
 	callout.choices = ANSWERS;
 	holder.append(callout);
+	element.querySelector("iframe")?.contentWindow?.addEventListener("pagehide", () => { resolve("unwatched"); }, { "signal": gone.signal });
 
 	try {
 		return await promise;
 	} finally {
 		callout.remove();
+		gone.abort();
 	}
 }

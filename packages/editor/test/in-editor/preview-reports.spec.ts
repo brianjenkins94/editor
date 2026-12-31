@@ -57,6 +57,25 @@ test("a page that fails as it loads says why on its window, with what its server
 	await expect(notice).toHaveCount(0);
 });
 
+test("a page whose worker can't start, or throws, says so on its window", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...devApp("helped", ""),
+		"helped/src/main.ts": "new Worker(new URL(\"./work.ts\", import.meta.url), { \"type\": \"module\" });\n",
+		"helped/src/work.ts": "import \"nowhere-to-be-found\";\n"
+	});
+	const { input } = await openTerminal(workbench);
+
+	await input.pressSequentially("cd helped && vite\n");
+
+	const notice = previewWindows(page).locator("action-callout");
+
+	await expect(notice).toContainText("Unable to load a worker, /src/work.ts", { "timeout": 90_000 });
+	await openFile(workbench, "helped/src/work.ts");
+	await retype(workbench, "throw new Error(\"no help\");\n");
+	await expect(notice).toContainText("no help", { "timeout": 60_000 });
+	await expect(notice).toContainText("Open work.ts:1");
+});
+
 test("a page's console is in its window's Output, and its uncaught errors in Problems on the lines that threw them", async ({ page }) => {
 	const workbench = await openEditor(page, { ...devApp("shop", ""), "shop/src/main.ts": fails + joins });
 

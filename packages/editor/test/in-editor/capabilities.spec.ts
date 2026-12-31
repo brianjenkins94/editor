@@ -123,6 +123,25 @@ test("A preview's fetch nothing has decided is asked about in its window, and de
 	await expect(asking).toHaveCount(0);
 });
 
+test("A question goes with the page that asked it", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...devApp("leaving", "unused"),
+		"leaving/src/main.ts": "document.querySelector(\"#app\")!.textContent = \"asks\";\nif (location.search === \"\") {\n\tvoid fetch(\"https://asked.example/user\").catch(() => undefined);\n}\n"
+	});
+	const { input } = await openTerminal(workbench);
+
+	await input.pressSequentially("cd leaving && vite\n");
+
+	const shown = previewWindows(page).first();
+
+	await expect(shown.locator("action-callout")).toContainText("https://asked.example", { "timeout": 90_000 });
+	await shown.frameLocator("iframe").locator("body").evaluate(() => {
+		location.search = "?quiet";
+	});
+	await expect(shown.locator("action-callout")).toHaveCount(0, { "timeout": 15_000 });
+	await expect(shown.frameLocator("iframe").locator("#app")).toHaveText("asks", { "timeout": 30_000 });
+});
+
 test("A question from a covered window comes to the front, and the keyboard stays where it was", async ({ page }) => {
 	const workbench = await openEditor(page, { ...devApp("asking", "asks"), ...devApp("over", "covers") });
 

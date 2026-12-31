@@ -1,4 +1,5 @@
 import type { Diagnostic, Node, SourceFile, TransformerFactory } from "typescript";
+import { isEntry } from "@brianjenkins94/util/env";
 import { blobOid } from "../../shared/blob-oid";
 import { preludeOf } from "../../shared/evidence-runtime";
 
@@ -12,12 +13,11 @@ function shifted(code: string, lines: number): string {
 }
 
 // What a page's own server makes of its modules: the runtime its JSX calls (or `preserve`, for a server that compiles it
-// itself), and the address of an import its import map
-// can't find.
+// itself), and the address of an import, where it isn't the one written.
 export interface PageOptions { "jsx"?: string; "resolve"?: (specifier: string) => Promise<string | undefined> }
 
-// (a module's imports, each that's found elsewhere written as where that is)
-async function readdressed(ts: typeof import("typescript"), code: string, resolve: PageOptions["resolve"]): Promise<TransformerFactory<SourceFile> | undefined> {
+// (each import of a module's that's found elsewhere, and where that is)
+async function importsPlaced(ts: typeof import("typescript"), code: string, resolve: PageOptions["resolve"]): Promise<Map<string, string>> {
 	const found = new Map<string, string>();
 
 	for (const { fileName } of resolve === undefined
@@ -29,6 +29,31 @@ async function readdressed(ts: typeof import("typescript"), code: string, resolv
 			found.set(fileName, at);
 		}
 	}
+
+	return found;
+}
+
+// A package's module, already JavaScript, with its imports written as where they are, and the rest as it was.
+export async function placed(code: string, resolve: PageOptions["resolve"]): Promise<string> {
+	const { "default": ts } = await import("typescript");
+	const found = await importsPlaced(ts, code, resolve);
+	let output = "";
+	let from = 0;
+
+	for (const { fileName, pos } of ts.preProcessFile(code, true, false).importedFiles) {
+		// (one with an escape in it isn't its name between two quotes, and is left as it is)
+		if (found.has(fileName) && code.startsWith(fileName, pos + 1)) {
+			output += code.slice(from, pos) + JSON.stringify(found.get(fileName));
+			from = pos + fileName.length + 2;
+		}
+	}
+
+	return output + code.slice(from);
+}
+
+// (a module's imports, each that's found elsewhere written as where that is)
+async function readdressed(ts: typeof import("typescript"), code: string, resolve: PageOptions["resolve"]): Promise<TransformerFactory<SourceFile> | undefined> {
+	const found = await importsPlaced(ts, code, resolve);
 
 	if (found.size === 0) {
 		return undefined;
@@ -117,4 +142,22 @@ export async function compiled(code: string, name: string, tag: string, stops: n
 	const prelude = preludeOf(name, version, sites.sites(), tag, sites);
 
 	return { "code": prelude + "\n" + shifted(output, prelude.split("\n").length), "version": version };
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	// A package's module has where its imports are, as Vite's have, and is otherwise as it was: its lines, and the same text
+	// where it's no import.
+	assert.equal(await placed([
+		"import ms from \"ms\"; export * from './said';",
+		"// import \"ms\"",
+		"const text = \"ms\", later = await import(\"ms\");"
+	].join("\n"), async (specifier) => (specifier === "ms"
+		? "/at/ms.js"
+		: undefined)), [
+		"import ms from \"/at/ms.js\"; export * from './said';",
+		"// import \"ms\"",
+		"const text = \"ms\", later = await import(\"/at/ms.js\");"
+	].join("\n"));
 }

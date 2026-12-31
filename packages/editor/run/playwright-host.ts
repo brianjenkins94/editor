@@ -1,7 +1,7 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { Expecting, Fetched, Outcome, Routed, Size } from "@brianjenkins94/playwright";
 import { createRpcClient } from "@brianjenkins94/hub";
-import { expectOf, Page } from "@brianjenkins94/playwright";
+import { contextRoutes, expectOf, Page } from "@brianjenkins94/playwright";
 import devices from "editor:playwright-devices";
 import library from "editor:playwright-expect";
 
@@ -43,8 +43,9 @@ const VIEWPORT: Size = { "width": 1280, "height": 720 };
 const unmet = (options: PageOptions): string[] => Object.entries(options).filter(([name, value]) => value !== undefined && !EMULATED.has(name) && !ASIDE.has(name) && devices["Desktop Chrome"][name] !== value).map(([name]) => name);
 
 // What playwright-test.ts finds as `__editorPlaywright`: a page per test, each op run in its preview window by the shell
-// (`playwright.run`), and `expect`. `released` is told as a test's page is done with, before its window closes.
-export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
+// (`playwright.run`), and `expect`. `released` is told as a test's page is done with, before its window closes. `read` reads a
+// file of the program's, by its path from where it runs.
+export function editorPlaywright(hub: Hub, released: () => Promise<void>, read: (path: string) => Promise<Uint8Array>) {
 	const rpc = createRpcClient(hub);
 	const pageIds = new WeakMap<Page, string>();
 	const told = new Map<string, () => void>();
@@ -86,6 +87,7 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 		"expecting": (given: Expecting) => { (made ??= expectOf(library)).expecting(given); },
 		"devices": devices,
 		"unmet": unmet,
+		"contextRoutes": contextRoutes,
 		"page": (options: PageOptions = {}) => {
 			const from = (url: string): string => (options.baseURL === undefined
 				? url
@@ -109,7 +111,7 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 				"viewport": viewport
 			});
 			const page = new Page({
-				"run": async (op) => playwrightCall(id, "run", op.action === "evaluate"
+				"run": async (op) => playwrightCall(id, "run", op.action === "evaluate" || op.action === "evaluateAll"
 					? {
 							...op,
 							"args": [
@@ -143,7 +145,8 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 				"routed": async () => playwrightCall(id, "routed") as Promise<Routed[] | undefined>,
 				"answer": async (held, answer) => {
 					await playwrightCall(id, "answer", held, answer);
-				}
+				},
+				"read": read
 			});
 
 			if (options.actionTimeout !== undefined && options.actionTimeout > 0) {

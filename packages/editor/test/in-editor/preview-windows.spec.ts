@@ -132,6 +132,64 @@ test("a page's script by an absolute path is its server's: what it imports comes
 	await expect(previewWindows(page).frameLocator("iframe").locator("#app")).toHaveText("from beside it", { "timeout": 90_000 });
 });
 
+test("a page's worker has the packages it imports by name, as its page has them", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...devApp("workapp", "unused"),
+		"workapp/package.json": JSON.stringify({
+			"name": "workapp",
+			"dependencies": { "counted": "file:../counted", "ms": "^2" }
+		}),
+		"workapp/src/work.ts": "import { count } from \"counted\";\nimport ms from \"ms\";\n\npostMessage([count(), ms(60_000)].join(\" \"));\n",
+		"workapp/src/main.ts": [
+			"import { count } from \"counted\";",
+			"import \"./twice\";",
+			"",
+			"new Worker(new URL(\"./work.ts\", import.meta.url), { \"type\": \"module\" }).onmessage = ({ data }): void => {",
+			"\tdocument.querySelector(\"#app\")!.textContent = [count(), data].join(\", \");",
+			"};",
+			""
+		].join("\n"),
+		"workapp/src/twice.ts": "import { count } from \"counted\";\n\ncount();\n",
+		"counted/package.json": JSON.stringify({ "name": "counted", "exports": "./index.ts" }),
+		"counted/index.ts": "let calls = 0;\n\nexport const count = (): number => calls += 1;\n"
+	});
+	const { input } = await openTerminal(workbench);
+
+	await input.pressSequentially("cd workapp && vite\n");
+	await expect(previewWindows(page).frameLocator("iframe").locator("#app")).toHaveText("2, 1 1m", { "timeout": 90_000 });
+});
+
+test("what a page listens for on the window at the top is heard on its own, as in a tab to itself", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...devApp("topapp", "unused"),
+		"topapp/src/main.ts": [
+			"const app = document.querySelector(\"#app\")!;",
+			"let ups = 0;",
+			"const up = (): void => {",
+			"\tups += 1;",
+			"\tapp.textContent = [\"up\", ups].join(\" \");",
+			"\twindow.top!.removeEventListener(\"mouseup\", up);",
+			"};",
+			"",
+			"window.top!.addEventListener(\"mouseup\", up);",
+			"app.addEventListener(\"click\", () => { app.textContent += \", clicked\"; });",
+			"app.textContent = \"ready\";",
+			""
+		].join("\n")
+	});
+	const { input } = await openTerminal(workbench);
+
+	await input.pressSequentially("cd topapp && vite\n");
+
+	const app = previewWindows(page).frameLocator("iframe").locator("#app");
+
+	await expect(app).toHaveText("ready", { "timeout": 90_000 });
+	await app.click();
+	await expect(app).toHaveText("up 1, clicked");
+	await app.click();
+	await expect(app).toHaveText("up 1, clicked, clicked");
+});
+
 test("a file with a space in its name is served: beside the page, outside its folder, and in a package", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		...devApp("winapp5", "unused"),
