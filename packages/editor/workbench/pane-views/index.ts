@@ -12,6 +12,7 @@ import { valueRow } from "@brianjenkins94/value-row";
 import { variantText } from "theme/styles/components";
 import { marginStyles } from "theme/styles/margin";
 import { paneViewsStyles } from "theme/styles/pane-views";
+import { blocksOf, hasBlocks, renderBlocks } from "./pane-blocks";
 import { installNativeFace } from "./pane-native";
 import "@brianjenkins94/pane-tabs";
 import "theme/components/input";
@@ -182,9 +183,9 @@ function valueOf({ text, kind, title, command, picked }: PaneCell): Value {
 function rowOf(item: PaneItem, line: number, columns: Columns | undefined, state: DrawState): ValueRow {
 	const { content } = item;
 	const row = valueRow({
-		"label": "markdown" in content
-			? ""
-			: content.label ?? ""
+		"label": "label" in content
+			? content.label ?? ""
+			: ""
 	});
 
 	row.dataset["line"] = String(line);
@@ -451,6 +452,25 @@ async function draw(uri: string): Promise<void> {
 				];
 	});
 	const columns = columnsOf(placed);
+	// A content's blocks are one entry, down all its lines, with its groups drawn as what holds them.
+	const stacks = contents.flatMap(function(content, index) {
+		const blocks = hasBlocks(content)
+			? blocksOf(placed.filter(({ item }) => content.items.includes(item)), placedGroups.filter(({ group }) => content.groups?.includes(group) === true))
+			: [];
+
+		return blocks.length === 0
+			? []
+			: [
+					{
+						"id": `blocks:${String(index)}`,
+						"fromLine": blocks[0].from,
+						"toLine": Math.max(...blocks.map(({ to }) => to)),
+						"keeps": true as const,
+						"content": content,
+						"blocks": blocks
+					}
+				];
+	});
 	const byId = new Map(placed.map((each) => [`item:${each.item.id}`, each]));
 	const groupsById = new Map(placedGroups.map((each) => [`group:${each.group.id}`, each.group]));
 	const state: DrawState = {
@@ -461,6 +481,12 @@ async function draw(uri: string): Promise<void> {
 
 		if (each !== undefined) {
 			return renderItem(each.item, element, each.fromLine, columns.get(each.item.id), state);
+		}
+
+		const blocks = stacks.find(({ id }) => id === entry.id);
+
+		if (blocks !== undefined) {
+			renderBlocks({ "blocks": blocks.blocks, "content": blocks.content, "run": run, "redraw": () => { void draw(uri); } }, element);
 		}
 
 		const group = groupsById.get(entry.id);
@@ -500,7 +526,10 @@ async function draw(uri: string): Promise<void> {
 	}
 
 	nativeFace?.show(uri, undefined);
-	showPane(uri, placed.map(({ item, fromLine, toLine }) => ({ "id": `item:${item.id}`, "fromLine": fromLine, "toLine": toLine })), render, frameMarks, placedGroups.map(({ group, fromLine, toLine }) => ({ "id": `group:${group.id}`, "fromLine": fromLine, "toLine": toLine })));
+	showPane(uri, [
+		...stacks.map(({ id, fromLine, toLine, keeps }) => ({ "id": id, "fromLine": fromLine, "toLine": toLine, "keeps": keeps })),
+		...placed.filter(({ item }) => !("block" in item.content)).map(({ item, fromLine, toLine }) => ({ "id": `item:${item.id}`, "fromLine": fromLine, "toLine": toLine }))
+	], render, frameMarks, placedGroups.filter(({ group }) => !stacks.some(({ content }) => content.groups?.includes(group) === true)).map(({ group, fromLine, toLine }) => ({ "id": `group:${group.id}`, "fromLine": fromLine, "toLine": toLine })));
 	showPaneRuns(uri, runs.map((run) => ({
 		"id": run.id,
 		"title": run.title,

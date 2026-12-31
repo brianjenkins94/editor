@@ -807,7 +807,7 @@ export type { ArchNodeSpec, ArchSink, NodeState, TrafficKind } from "./architect
 // composites everywhere. (silo's review burndown; mirrors the @codingame demo's customView feature.)
 // From the modules both layouts share (each layout's override re-exports these), so importing them loads neither.
 // The pane beside an editor: what extensions' pane views draw in, level with the code (pane.ts; the workbench's pane-views.ts).
-export type { PaneEntry, PaneMark, PaneRender, PaneRunBall, PaneView } from "./pane";
+export type { PaneEntry, PaneLines, PaneMark, PaneRender, PaneRunBall, PaneView } from "./pane";
 
 export { renderMarkdown, rollPaneBall, showPane, showPaneRuns, showPaneViews } from "./pane";
 

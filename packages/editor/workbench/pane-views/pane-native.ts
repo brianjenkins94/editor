@@ -136,6 +136,16 @@ export function installNativeFace(vscode: typeof vscodeApi): { "show": (uri: str
 											"command": ""
 										})
 									],
+							...!("block" in item.content)
+								? []
+								: [
+										lens(fromLine, {
+											"title": item.content.block.sentence.map((part) => (typeof part === "string"
+												? part
+												: part.text)).join(" "),
+											"command": ""
+										})
+									],
 							...!("input" in item.content)
 								? []
 								: [

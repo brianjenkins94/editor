@@ -32,17 +32,33 @@ export type PaneAt = { "lines": [number, number] } | { "ref": SpanRef } | { "ran
  *  run on a click; `picked` drawn held. */
 export interface PaneCell { "text": string; "kind"?: "number" | "string" | "boolean" | "object" | "error" | "undefined" | "branch" | "set" | "skip" | "given"; "title"?: string; "command"?: PaneCommand; "picked"?: boolean }
 
+/** A word of a block's sentence that can be another: `choices`, a command each, in a menu; or anything typed (submitted to
+ *  `submit` with the text as its last argument). */
+export interface PaneBlank { "text": string; "choices"?: PaneCommand[]; "input"?: { "value": string; "placeholder"?: string; "submit": PaneCommand } }
+
+/** A block, a line tall, coloured by its `kind`: `icon` one of theme/icons', its sentence, words and blanks to fill,
+ *  `title` on hover, and what it `needs` where something's missing. `holds`: other items can be in it, from its first
+ *  line to its last. */
+export interface PaneBlock { "sentence": (string | PaneBlank)[]; "icon"?: string; "kind"?: "event" | "question" | "action" | "code"; "title"?: string; "needs"?: string; "holds"?: true }
+
+/** What was done with a block (`PaneContent.drop`'s last argument): `block`, an item's id, or `entry`, one of the
+ *  library's, goes `into` the item or group with that id, before the block that's `index` there now, or last. With no
+ *  `into`, the block's taken out. */
+export interface PaneDrop { "block"?: string; "entry"?: string; "into"?: string; "index"?: number }
+
 /** What an item shows: prose; a row — `lead` cells before its label (a picker: ‹ 2/5 ›), its label, `value` the line's
- *  own value, then `cells` (rows on lines next to each other line these up in columns: a turn of a loop each); or one
- *  line typed in (submitted to `submit` with the text as its last argument). */
+ *  own value, then `cells` (rows on lines next to each other line these up in columns: a turn of a loop each); one
+ *  line typed in (submitted to `submit` with the text as its last argument); or a block. */
 export type PaneItemContent =
 	| { "markdown": string }
 	| { "label"?: string; "lead"?: PaneCell[]; "value"?: PaneCell; "cells": PaneCell[] }
-	| { "label": string; "input": { "value": string; "placeholder"?: string; "submit": PaneCommand } };
+	| { "label": string; "input": { "value": string; "placeholder"?: string; "submit": PaneCommand } }
+	| { "block": PaneBlock };
 
 /** An item beside the code: `actions` its buttons — under it, or at a row's end, shown as it's hovered or, with a `tone`, always; `tone` how it's
- *  marked. A click on one turns the item's buttons off until it's drawn again; a command that fails says why under it. */
-export interface PaneItem { "id": string; "at": PaneAt; "content": PaneItemContent; "actions"?: PaneAction[]; "tone"?: "info" | "question" | "warning" | "error" }
+ *  marked. A click on one turns the item's buttons off until it's drawn again; a command that fails says why under it.
+ *  A block has `in` instead, the item or group that holds it, in the order they're given: what's done with it is `drop`'s. */
+export interface PaneItem { "id": string; "at": PaneAt; "content": PaneItemContent; "in"?: string; "actions"?: PaneAction[]; "tone"?: "info" | "question" | "warning" | "error" }
 
 /** A card drawn around the lines `at` spans, its label (and `detail`) on its border, `title` on hover; `state` how its
  *  code ran, said as `stateText` (else "ran", "partly ran", "didn't run"). */
@@ -62,8 +78,10 @@ export interface PaneRun { "id": string; "title": string; "state"?: "ran" | "cra
 export interface PanePath { "id": string; "at": PaneAt[]; "live"?: true }
 
 /** What a view shows of a file: its items, cards, gutter marks — and, for a view of runs, the runs kept (`runs`) and the
- *  shown one's `path`. */
-export interface PaneContent { "items": PaneItem[]; "groups"?: PaneGroup[]; "marks"?: PaneMark[]; "runs"?: PaneRun[]; "path"?: PanePath }
+ *  shown one's `path`. Where its items are blocks, its groups hold them, `library` is what else can be put in, and `drop`
+ *  is run with a `PaneDrop` for each one moved, put in or taken out: it changes the code, which is asked about again then,
+ *  or fails and says why. Without it nothing can be. */
+export interface PaneContent { "library"?: { "id": string; "title": string; "icon"?: string; "tooltip"?: string }[]; "drop"?: PaneCommand; "items": PaneItem[]; "groups"?: PaneGroup[]; "marks"?: PaneMark[]; "runs"?: PaneRun[]; "path"?: PanePath }
 
 /** A view, as a manifest declares it (`contributes.paneViews`). */
 export interface PaneViewDeclaration { "id": string; "label"?: string; "title"?: string; "into"?: string }

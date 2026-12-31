@@ -1025,6 +1025,28 @@ async function heardBy(html: string, types: string[], act: (at: typeof page | ty
 	return page.evaluate(() => globalThis.seen);
 }
 
+test("what captures the mouse as it goes down hears it wherever it goes, until it's let go", async () => {
+	const act = async ({ mouse }) => {
+		await mouse.move(20, 20);
+		await mouse.down();
+		await mouse.move(150, 60, { "steps": 2 });
+		await mouse.up();
+		await mouse.move(160, 70);
+	};
+	const html = "<!doctype html><svg width=300 height=120><g id=holds><rect id=grip width=100 height=100 /></g><rect id=other x=100 width=100 height=100 /></svg><script>document.getElementById('holds').addEventListener('pointerdown', ({ currentTarget, pointerId }) => { currentTarget.setPointerCapture(pointerId); globalThis.has = currentTarget.hasPointerCapture(pointerId); });</script>";
+	const kinds = ["gotpointercapture", "lostpointercapture", ...MOUSE];
+
+	// (Chromium gives its own mouse once to a page written over in place, and no more)
+	await page.goto("about:blank");
+
+	const theirs = await heardBy(html, kinds, act, page);
+
+	assert.ok(theirs.some((said) => said.startsWith("pointermove holds")));
+	assert.deepEqual(await heardBy(html, kinds, act, ours), theirs);
+	assert.equal(await page.evaluate(() => globalThis["has"]), true);
+	await fresh();
+});
+
 const MOUSE = ["pointermove", "pointerdown", "pointerup", "mouseover", "mouseenter", "mousemove", "mousedown", "mouseup", "mouseout", "mouseleave", "click", "dblclick", "auxclick", "contextmenu", "wheel"];
 
 // Whether `act` makes a page hear the same from Playwright's Page as from ours; what it heard.
@@ -1206,7 +1228,7 @@ test("keys held, and a click's button, count, place and modifiers: heard as a re
 
 test("into frames, as Playwright goes: what's in one, and in one in it, and not what's outside", async () => {
 	const inner = "<!doctype html><button>Deep</button>";
-	const middle = `<!doctype html><h2>In a frame</h2><button>Framed</button><iframe id=deeper srcdoc='${inner}'></iframe>`;
+	const middle = `<!doctype html><h2>In a frame</h2><button>Framed</button><iframe id=deeper style=padding:7px srcdoc='${inner}'></iframe>`;
 
 	await page.setContent(`<!doctype html><button>Top</button><iframe id=one srcdoc="${middle}"></iframe><iframe id=two srcdoc="<button>Other</button>"></iframe>`);
 	await page.waitForFunction(() => document.querySelector<HTMLIFrameElement>("#one").contentDocument.querySelector<HTMLIFrameElement>("#deeper")?.contentDocument?.querySelector("button") !== null && document.querySelector<HTMLIFrameElement>("#one").contentDocument.querySelector<HTMLIFrameElement>("#deeper")?.contentDocument?.querySelector("button") !== undefined && document.querySelector<HTMLIFrameElement>("#two").contentDocument.querySelector("button") !== null);
@@ -1231,6 +1253,10 @@ test("into frames, as Playwright goes: what's in one, and in one in it, and not 
 	await same((where) => where.frameLocator("#nothing").getByRole("button"), []);
 	await same((where) => where.frameLocator("#one").locator("h2").getByText("In a frame"), ["In a frame"]);
 	await same((where) => where.locator("button").getByText("Top"), ["Top"]);
+
+	const deep = (where) => where.frameLocator("#one").frameLocator("#deeper").getByRole("button").boundingBox();
+
+	assert.deepEqual(await deep(ours), await deep(page), "where it is on the page, as the mouse goes");
 
 	// An action inside one, and waiting on it.
 	await ours.frameLocator("#one").getByRole("button").click();

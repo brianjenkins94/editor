@@ -1,0 +1,9 @@
+{
+  "title": "block-stack: blocks that hold one another, put together by dragging",
+  "why": "What something does, as blocks a person puts together: one says itself in a sentence, a row tall, and can hold others. One's dragged in from the library beside them, or from where it is with all it holds, and a line marks where it'd go: the nearest place, the one furthest in where two are as near. Dragged onto the library, it's taken out. Nothing needs dragging: each place has a menu of the library, which is all there is of it where there's no room beside the blocks, Alt and an arrow move the block that's focused, and Delete takes it out. A blank in a sentence is a word that opens a menu, or a field to type in. The element changes nothing itself. It says what was dropped or filled and shows it where it was put, as working, until whoever has the blocks gives them again, or refuses it, which puts it back with why: on the block itself, or for a new one, which has nowhere to go back to, on what it was going into. Given the same blocks again it changes nothing, so an open menu stays open. A block can say the rows it's level with, so a stack can be beside lines of any height, and one that's moved takes its rows with it, as its lines would be. Its page, made from its examples (components/block-stack/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/block-stack/",
+    "npm:@brianjenkins94/block-stack"
+  ]
+}

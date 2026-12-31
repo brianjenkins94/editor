@@ -4,10 +4,11 @@
     "components/app-window/src/dock.ts": 9,
     "packages/theme/src/styles/account.ts": 4,
     "packages/theme/src/styles/admin.ts": 7,
+    "packages/theme/src/styles/block-stack.ts": 32,
     "packages/theme/src/styles/components.ts": 108,
     "packages/theme/src/styles/diff-view.ts": 24,
     "packages/theme/src/styles/margin.ts": 75,
-    "packages/theme/src/styles/pane-views.ts": 39,
+    "packages/theme/src/styles/pane-views.ts": 40,
     "packages/theme/src/styles/reader.ts": 14,
     "packages/theme/src/styles/shell.ts": 30,
     "packages/theme/src/styles/workbench.ts": 58,
@@ -15,6 +16,7 @@
     "packages/theme/src/vscode-theme.ts": 5
   },
   "webawesomeDisables": {
+    "components/block-stack/src/block-stack.ts": 6,
     "components/monaco-vscode-api/main.ts": 2,
     "components/monaco-vscode-api/pane.ts": 8,
     "components/value-row/src/value-row.ts": 1,

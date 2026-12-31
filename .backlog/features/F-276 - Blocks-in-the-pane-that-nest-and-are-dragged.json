@@ -1,0 +1,14 @@
+{
+  "title": "Blocks in the pane that nest and are dragged",
+  "why": "An extension's pane view can be built with, not only read: it draws blocks that hold other blocks, and a person drags one in from a library, drags one that's there somewhere else with all it holds, takes one out, or fills a blank where it stands in the block's sentence. It's for the game maker's cards (F-268), which are meant to be like Automator, not writing on the right (the user, 2026-12-30, by way of the games session, from a mockup). The extension gives the blocks, the library and one command as data (editor-api's pane.ts), and the editor runs the command with what was dropped, into which block or box, before which of those there now. The extension writes the code, so the editor knows of no game, and the blocks drawn next are read from that code. A dropped block stays where it was put, shown as working, until then, and is known by that place and not by its id: two blocks that say the same are told apart only by their order, so moving one past the other swaps their ids. If the command fails, it goes back and says why. Without the command nothing can be moved, as while BABLR can't parse the file. A block that needs something says what, and is dragged like any other. A block is one line tall, level with its code: items whose lines overlap share one column, and the room a tall one needs opens after the last line of all of them (monaco-vscode-api's pane.ts), so taller blocks would push the ones after them off their lines. A view's blocks are one element beside all their lines, kept from one draw to the next so the keyboard stays where it was, with the library in view as the code scrolls where the pane is wide enough for both, and otherwise in the menu at each place. The blocks and the dragging are a component's (F-277). Drawn VS Code's own way, by the pane's other face, a block only says its sentence. Not here yet: the pane scrolling by itself as one's dragged near its edge, a block's lines marked as it's hovered, and a menu or a drag that outlives the blocks changing under it.",
+  "parent": "F-57",
+  "owns": [
+    "packages/editor/workbench/pane-views/pane-blocks.ts",
+    "packages/editor/test/in-editor/pane-blocks.spec.ts"
+  ],
+  "needs": [
+    "F-277",
+    "F-49"
+  ],
+  "untested": "It runs only in the workbench, beside the code, with an extension of its own, so what holds it is pane-blocks.spec.ts, run by Run File and kept with its run."
+}

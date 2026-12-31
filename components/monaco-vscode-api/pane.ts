@@ -40,8 +40,14 @@ import { CommandsRegistry } from "@codingame/monaco-vscode-api/monaco";
 import { renderMarkdown as renderVsMarkdown } from "@codingame/monaco-vscode-api/vscode/vs/base/browser/markdownRenderer";
 import * as monaco from "monaco-editor";
 
-/** An entry, about lines `fromLine`–`toLine` (0-based, inclusive, as VS Code's). */
-export interface PaneEntry { "id": string; "fromLine": number; "toLine": number }
+/** An entry, about lines `fromLine`–`toLine` (0-based, inclusive, as VS Code's). `keeps`: its element is the same one from
+ *  one draw to the next, for one with a state of its own (its focus, an open menu), in a cell of its own, and is told
+ *  where its lines are as they're laid out, by a `lines` event whose detail is a `PaneLines`. */
+export interface PaneEntry { "id": string; "fromLine": number; "toLine": number; "keeps"?: true }
+
+/** Where a kept entry's lines are, in pixels from its own top: `topOf` a line's (0-based), which past its last is that
+ *  one's bottom; and `above`, how much of it is out of view over the pane's first line. */
+export interface PaneLines { "topOf": (line: number) => number; "above": number }
 
 /** Render `entry` into `element`; what it returns, if anything, is called when the entry goes. */
 export type PaneRender = (entry: PaneEntry, element: HTMLElement) => (() => void) | void;
@@ -134,7 +140,7 @@ function cellsOf(entries: PaneEntry[]): { "fromLine": number; "toLine": number; 
 	return cells;
 }
 
-interface Cell { "fromLine": number; "toLine": number; "element": HTMLElement; "items": { "line": number; "element": HTMLElement }[]; "zone"?: { "id": string; "height": number } }
+interface Cell { "fromLine": number; "toLine": number; "element": HTMLElement; "items": { "line": number; "element": HTMLElement }[]; "zone"?: { "id": string; "height": number }; "keeps"?: string }
 
 /** One editor's frame: an overlay widget it lays out as the editor scrolls, lays out and changes, and the view zones
  *  its tall cells need. */
@@ -324,7 +330,9 @@ class Frame implements monaco.editor.IOverlayWidget {
 	}
 
 	public show(entries: PaneEntry[], render: PaneRender, marks: PaneMark[] = [], groups: PaneEntry[] = []): void {
-		this.clear();
+		const kept = this.cells.filter(({ keeps }) => entries.some((entry) => entry.keeps === true && entry.id === keeps));
+
+		this.clear(kept);
 		// The cards first, so the cells draw over them.
 		this.groups = groups.map((group, index) => {
 			const holding = groups.filter((other, at) => other.fromLine <= group.fromLine && group.toLine <= other.toLine && (other.fromLine < group.fromLine || group.toLine < other.toLine || at < index)).length;
@@ -334,7 +342,6 @@ class Frame implements monaco.editor.IOverlayWidget {
 			element.className = "notes-margin-group wa-border-radius-m";
 			label.className = "notes-margin-group-label wa-text-truncate wa-font-size-xs wa-color-text-quiet";
 			element.append(label);
-			this.element.append(element);
 
 			const dispose = render(group, label);
 
@@ -344,6 +351,7 @@ class Frame implements monaco.editor.IOverlayWidget {
 
 			return { "fromLine": group.fromLine, "toLine": group.toLine, "inset": holding * INSET, "element": element };
 		});
+		this.tabs.after(...this.groups.map(({ element }) => element));
 		this.marks = marks.map((mark) => {
 			const element = document.createElement("div");
 
@@ -357,7 +365,38 @@ class Frame implements monaco.editor.IOverlayWidget {
 
 			return { "line": mark.line, "element": element };
 		});
-		this.cells = cellsOf(entries).map((cell) => {
+		this.cells = entries.filter((entry) => entry.keeps === true).map((entry): Cell => {
+			const same = kept.find(({ keeps }) => keeps === entry.id);
+			const element = same?.element ?? document.createElement("div");
+			const item = same?.items[0].element ?? document.createElement("div");
+
+			if (same === undefined) {
+				element.className = "notes-margin-cell";
+				item.className = "notes-margin-entry";
+				element.append(item);
+				this.element.append(element);
+				this.resize.observe(element);
+			}
+
+			element.dataset["line"] = String(entry.fromLine);
+
+			const dispose = render(entry, item);
+
+			if (typeof dispose === "function") {
+				this.disposers.push(dispose);
+			}
+
+			return {
+				"fromLine": entry.fromLine,
+				"toLine": entry.toLine,
+				"element": element,
+				"items": [
+					{ "line": entry.fromLine, "element": item }
+				],
+				"keeps": entry.id
+			};
+		});
+		this.cells.push(...cellsOf(entries.filter((entry) => entry.keeps !== true)).map((cell) => {
 			const element = document.createElement("div");
 
 			element.className = "notes-margin-cell";
@@ -391,7 +430,7 @@ class Frame implements monaco.editor.IOverlayWidget {
 				"element": element,
 				"items": items
 			};
-		});
+		}));
 		this.layout();
 	}
 
@@ -491,7 +530,7 @@ class Frame implements monaco.editor.IOverlayWidget {
 		}
 	}
 
-	private clear(): void {
+	private clear(kept: Cell[] = []): void {
 		for (const dispose of this.disposers) {
 			dispose();
 		}
@@ -505,15 +544,19 @@ class Frame implements monaco.editor.IOverlayWidget {
 			}
 		});
 
-		for (const cell of this.cells) {
+		for (const cell of this.cells.filter((each) => !kept.includes(each))) {
 			this.resize.unobserve(cell.element);
+			cell.element.remove();
+		}
+
+		for (const { element } of this.groups) {
+			element.remove();
 		}
 
 		this.cells = [];
 		this.gutter.replaceChildren(this.ball);
 		this.groups = [];
 		this.marks = [];
-		this.element.replaceChildren(this.sash, this.tabs);
 		this.mark(undefined);
 	}
 
@@ -602,6 +645,21 @@ class Frame implements monaco.editor.IOverlayWidget {
 		return editor.getBottomForLineNumber?.(line + 1, false) ?? this.editor.getTopForLineNumber(line + 1) + this.editor.getOption(monaco.editor.EditorOption.lineHeight);
 	}
 
+	/** Tell a kept entry where its lines are: what it's as tall as is its lines, so the zone after them, which is for what
+	 *  it's taller by, isn't among them. */
+	private tell({ fromLine, items, toLine }: Cell, lineHeight: number): void {
+		const top = this.editor.getTopForLineNumber(fromLine + 1);
+		const end = this.bottomOf(toLine) - top;
+		const detail: PaneLines = {
+			"topOf": (line) => (line > toLine
+				? end + (line - toLine - 1) * lineHeight
+				: this.editor.getTopForLineNumber(line + 1) - top),
+			"above": this.editor.getScrollTop() + lineHeight - top
+		};
+
+		items[0].element.dispatchEvent(new CustomEvent("lines", { "detail": detail }));
+	}
+
 	private place(): void {
 		const model = this.editor.getModel();
 		const layout = this.editor.getLayoutInfo();
@@ -661,6 +719,12 @@ class Frame implements monaco.editor.IOverlayWidget {
 		for (const cell of this.cells) {
 			// eslint-disable-next-line webawesome/no-inline-styles -- dynamic geometry: beside its span, as the editor scrolls
 			cell.element.style.top = `${this.editor.getTopForLineNumber(cell.fromLine + 1) - this.editor.getScrollTop()}px`;
+
+			if (cell.keeps !== undefined) {
+				this.tell(cell, lineHeight);
+
+				continue;
+			}
 
 			const lit = cell.fromLine <= cursor && cursor <= cell.toLine;
 

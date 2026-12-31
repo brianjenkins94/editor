@@ -19,6 +19,10 @@ export const paneViewsStyles = stylesheet({
 		"--wa-color-brand-fill-normal": "color-mix(in srgb, var(--margin-accent) 35%, transparent)",
 		"fontSize": "var(--notes-margin-code-font-size)"
 	},
+	// Blocks, each as tall as the line it's beside.
+	".pane-item > block-stack": {
+		"--block-row": "var(--notes-margin-line-height)"
+	},
 	// A value typed in (process.argv's Mock…): as wide as a short command line.
 	".live-values-input": {
 		"width": "14ch"

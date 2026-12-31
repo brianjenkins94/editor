@@ -4,7 +4,8 @@
   "needs": [
     "F-23",
     "F-47",
-    "F-57"
+    "F-57",
+    "F-276"
   ],
   "questions": [
     {
@@ -14,10 +15,6 @@
     {
       "id": "data",
       "text": "How does a person give a thing something of its own, like health, so that bitecs holds it unseen? Phaser's idioms are a property (boulder.health = 3) or its data manager (boulder.setData(\"health\", 3)), which says when a value changes."
-    },
-    {
-      "id": "adding",
-      "text": "How is a card added: dragged from a list onto a place between two others, or chosen from a menu there that only offers what fits? The Margin has rows, buttons, menus and text fields, and nothing that can be dragged. The old Event Sheet (the full-editor tag, packages/editor/extensions/event-sheet) asked in order: when it happens, for each what, do what, each a menu of only what the game has. It added to a model kept beside the code and wrote the files from that; here each answer would write the code itself."
     }
   ]
 }

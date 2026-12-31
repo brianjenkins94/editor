@@ -1,5 +1,5 @@
 import { registerIconLibrary } from "@awesome.me/webawesome/dist/components/icon/library.js";
-import { AppWindow, ArrowDown, ArrowUp, ArrowUpDown, Bot, Bug, ChevronRight, Circle, CircleCheck, CircleDot, CircleX, createElement, ExternalLink, File, Gauge, GitBranch, GitCommit, Hourglass, Inbox, ListChecks, LogOut, Minus, PanelRight, Pause, Play, Plus, RotateCcw, Search, Trash2, X } from "lucide";
+import { AppWindow, ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Bot, Bug, ChevronRight, Circle, CircleCheck, CircleDot, CircleX, createElement, ExternalLink, File, Gauge, GitBranch, GitCommit, Hourglass, Inbox, Keyboard, ListChecks, LogOut, MessageSquare, Minus, OctagonX, PanelRight, Pause, Play, Plus, Repeat, RotateCcw, Search, Trash2, X } from "lucide";
 
 // The icons a page may name, by lucide's kebab-case names: a closed set, as the components are, so another is a line here
 // that review sees. Web Awesome's default library is Font Awesome's, fetched from its CDN; these replace it, and its
@@ -7,6 +7,7 @@ import { AppWindow, ArrowDown, ArrowUp, ArrowUpDown, Bot, Bug, ChevronRight, Cir
 const ICONS = {
 	"app-window": AppWindow,
 	"arrow-down": ArrowDown,
+	"arrow-right": ArrowRight,
 	"arrow-up": ArrowUp,
 	"arrow-up-down": ArrowUpDown,
 	"bot": Bot,
@@ -23,13 +24,17 @@ const ICONS = {
 	"git-commit": GitCommit,
 	"hourglass": Hourglass,
 	"inbox": Inbox,
+	"keyboard": Keyboard,
 	"list-checks": ListChecks,
 	"log-out": LogOut,
+	"message-square": MessageSquare,
 	"minus": Minus,
+	"octagon-x": OctagonX,
 	"panel-right": PanelRight,
 	"pause": Pause,
 	"play": Play,
 	"plus": Plus,
+	"repeat": Repeat,
 	"rotate-ccw": RotateCcw,
 	"search": Search,
 	"trash-2": Trash2,

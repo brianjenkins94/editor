@@ -19,6 +19,7 @@
     "@brianjenkins94/app-window": "file:../../components/app-window",
     "@brianjenkins94/async-view": "file:../../components/async-view",
     "@brianjenkins94/badge-line": "file:../../components/badge-line",
+    "@brianjenkins94/block-stack": "file:../../components/block-stack",
     "@brianjenkins94/browser-frame": "file:../../components/browser-frame",
     "@brianjenkins94/bablr-language-ts": "file:../bablr-language-ts",
     "@brianjenkins94/backlog": "file:../backlog",

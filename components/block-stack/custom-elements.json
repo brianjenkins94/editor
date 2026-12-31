@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "BlockStack",
+          "tagName": "block-stack",
+          "description": "Blocks that say what they do, one inside another, put together by dragging them from a library or from where they are.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "label",
+              "description": "What the blocks are of, for who can't see them."
+            },
+            {
+              "name": "locked",
+              "description": "Nothing can be put in, moved or taken out. A blank can still be filled."
+            }
+          ],
+          "slots": [],
+          "events": [
+            {
+              "name": "block-drop",
+              "description": "One was put somewhere or taken out: the event's detail is the `block` that was there or the library's `entry`, and the block it goes `into` and its `index` there, before what's there now, or neither when it's taken out."
+            },
+            {
+              "name": "block-fill",
+              "description": "A blank was filled: the event's detail is the `block`, which `blank` of its sentence, and the `choice` picked, by its place, or the `text` typed."
+            }
+          ],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-button",
+            "wa-dropdown",
+            "wa-dropdown-item",
+            "wa-icon",
+            "wa-input",
+            "wa-option",
+            "wa-popup",
+            "wa-select",
+            "wa-spinner",
+            "wa-tag"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "BlockStack",
+          "declaration": {
+            "name": "BlockStack",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "block-stack",
+          "declaration": {
+            "name": "BlockStack",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

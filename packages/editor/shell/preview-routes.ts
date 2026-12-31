@@ -12,6 +12,9 @@ const WAIT_FOR_ONE_MS = 20_000;
 
 const ANSWER_WITHIN_MS = 100_000;
 
+// What nothing serves but a test's routes (coi-serviceworker.ts).
+const TESTS_OWN = /^\/__test-(?:api|files)\//u;
+
 // The addresses of a window and every frame in it this page can read (another origin's can't be): each where it is, and where
 // it loaded, which its history can have moved it from.
 function framesOf(window: Window): string[] {
@@ -101,9 +104,15 @@ export function installPreviewRoutes(hub: Hub, windowOf: (page: string) => Windo
 			return window !== undefined && window !== null && framesOf(window).some((address) => request.clients.includes(address));
 		});
 
-		return request.port === 0
-			? theOne
-			: theOne ?? here[0];
+		// (a worker's request, as an extension's is, says no window it's from: one only a test can answer is the page's with a
+		// route for it)
+		if (request.port === 0) {
+			return theOne ?? (TESTS_OWN.test(new URL(request.url).pathname)
+				? here.find((page) => matchesOf.get(page).some((match) => matchesCrossed(match, request.url)))
+				: undefined);
+		}
+
+		return theOne ?? here[0];
 	};
 
 	async function hold(args: unknown): Promise<RouteAnswer> {

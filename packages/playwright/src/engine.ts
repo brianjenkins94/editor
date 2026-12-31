@@ -292,8 +292,61 @@ const BUTTONS: Record<MouseButton, { "button": number; "mask": number }> = { "le
 // (Windows opens a context menu as the button is let go, others as it goes down)
 const menuOnUp = (): boolean => /Win/u.test(globalThis.navigator?.platform ?? "");
 
-// Where each document's mouse is, and what it went down on.
-const mice = new WeakMap<Document, { "over": Element | null; "pressed": Element | null }>();
+interface Mouse { "over": Element | null; "pressed": Element | null; "asked": Element | null; "captured": Element | null }
+
+// Where each document's mouse is, what it went down on, and what has it captured, or has asked to from its next event.
+const mice = new WeakMap<Document, Mouse>();
+
+function mouseOf(document: Document): Mouse {
+	const at = mice.get(document) ?? { "over": null, "pressed": null, "asked": null, "captured": null };
+
+	mice.set(document, at);
+
+	return at;
+}
+
+const capturing = new WeakSet<Window>();
+
+// The browser refuses to give a pointer it never saw go down, so while this mouse is down it's this that gives it. A
+// person's, which has the same id, is the browser's still.
+function giveCapture(view: Window & typeof globalThis): void {
+	const { prototype } = view.Element;
+	const { hasPointerCapture, releasePointerCapture, setPointerCapture } = prototype;
+	const ours = (element: Element, id: number): Mouse | undefined => {
+		const at = mice.get(element.ownerDocument);
+
+		return id === POINTER && at !== undefined && at.pressed !== null ? at : undefined;
+	};
+
+	if (capturing.has(view)) {
+		return;
+	}
+
+	capturing.add(view);
+	prototype.setPointerCapture = function(id) {
+		const at = ours(this, id);
+
+		if (at === undefined) {
+			setPointerCapture.call(this, id);
+		} else {
+			at.asked = this;
+		}
+	};
+	prototype.releasePointerCapture = function(id) {
+		const at = ours(this, id);
+
+		if (at === undefined) {
+			releasePointerCapture.call(this, id);
+		} else if (at.asked === this) {
+			at.asked = null;
+		}
+	};
+	prototype.hasPointerCapture = function(id) {
+		const at = ours(this, id);
+
+		return at === undefined ? hasPointerCapture.call(this, id) : at.asked === this;
+	};
+}
 
 function lineOf(element: Element | null): Element[] {
 	const line: Element[] = [];
@@ -315,6 +368,9 @@ function pointIn(frame: Element, x: number, y: number): { "x": number; "y": numb
 	return { "x": x - box.left - frame.clientLeft - Number.parseFloat(style.paddingLeft), "y": y - box.top - frame.clientTop - Number.parseFloat(style.paddingTop) };
 }
 
+// The mouse's id as a pointer, which is the browser's own mouse's too.
+const POINTER = 1;
+
 type Send = (to: EventTarget, name: string, more?: MouseEventInit) => boolean;
 
 // What sends `document`'s elements a mouse's events as `move` has it, a pointer's too.
@@ -326,19 +382,18 @@ function sender(document: Document, { type, x, y, "button": named = "left", held
 	return (to, name, more = {}) => {
 		const init = { "bubbles": true, "cancelable": true, "composed": true, "clientX": x, "clientY": y, "button": button, "buttons": buttons, "view": view, ...flagsOf(modifiers), ...more };
 
-		return to.dispatchEvent(name.startsWith("pointer")
-			? new view.PointerEvent(name, { ...init, "button": name === "pointerdown" || name === "pointerup" ? button : -1, "detail": 0, "pointerId": 1, "pointerType": "mouse", "isPrimary": true })
+		return to.dispatchEvent(name.includes("pointer")
+			? new view.PointerEvent(name, { ...init, "button": ["pointerdown", "pointerup", "lostpointercapture"].includes(name) ? button : -1, "detail": 0, "pointerId": POINTER, "pointerType": "mouse", "isPrimary": true })
 			: new view.MouseEvent(name, init));
 	};
 }
 
 // The mouse gone from what it was over in `document` to `target`, or out of the document.
 function mouseOver(document: Document, target: Element | null, move: MouseMove): void {
-	const at = mice.get(document) ?? { "over": null, "pressed": null };
+	const at = mouseOf(document);
 	// (a page written over keeps its document, not what the mouse was over)
 	const from = at.over?.isConnected === true ? at.over : null;
 
-	mice.set(document, at);
 	at.over = target;
 
 	if (from === target) {
@@ -387,13 +442,35 @@ function scrolledFrom(element: Element, deltaX: number, deltaY: number): Element
 	}) ?? null;
 }
 
+// What was asked of the mouse's capture is so from its next event on, and what had it and what has it are told.
+function capture(document: Document, send: Send): Element | null {
+	const at = mouseOf(document);
+	const had = at.captured;
+
+	at.asked = at.asked?.isConnected === true ? at.asked : null;
+
+	if (had !== at.asked) {
+		at.captured = at.asked;
+
+		if (had !== null) {
+			send(had.isConnected ? had : document, "lostpointercapture", { "cancelable": false });
+		}
+
+		if (at.captured !== null) {
+			send(at.captured, "gotpointercapture", { "cancelable": false });
+		}
+	}
+
+	return at.captured;
+}
+
 // The mouse moved to a point, a button of its put down or let go there, or its wheel turned, with the events a real one
 // sends what's under it, into the frame that's there.
 function mouse(document: Document, move: MouseMove): Outcome {
 	const { type, x, y, "button": named = "left", count = 1, deltaX = 0, deltaY = 0 } = move;
 	const view = document.defaultView as Window & typeof globalThis;
-	const target = hitAtPoint(document, x, y) ?? document.documentElement;
 	const send = sender(document, move);
+	const target = capture(document, send) ?? hitAtPoint(document, x, y) ?? document.documentElement;
 
 	if (type === "move") {
 		mouseOver(document, target, move);
@@ -405,9 +482,7 @@ function mouse(document: Document, move: MouseMove): Outcome {
 		return inside === null ? { "error": "The mouse can't go into a frame from another site." } : mouse(inside, { ...move, ...pointIn(target, x, y) });
 	}
 
-	const at = mice.get(document) ?? { "over": null, "pressed": null };
-
-	mice.set(document, at);
+	const at = mouseOf(document);
 
 	if (type === "move") {
 		send(target, "pointermove");
@@ -420,6 +495,7 @@ function mouse(document: Document, move: MouseMove): Outcome {
 		}
 	} else if (type === "down") {
 		at.pressed = target;
+		giveCapture(view);
 		send(target, "pointerdown");
 
 		if (send(target, "mousedown", { "detail": count })) {
@@ -443,8 +519,11 @@ function mouse(document: Document, move: MouseMove): Outcome {
 		// (a click is on what holds both where it went down and where it was let go)
 		const pressed = lineOf(at.pressed);
 		const clicked = lineOf(target).find((element) => pressed.includes(element));
+		const { captured } = at;
 
 		at.pressed = null;
+		at.asked = null;
+		capture(document, send);
 
 		if (clicked !== undefined) {
 			send(clicked, named === "left" ? "click" : "auxclick", { "detail": count });
@@ -452,6 +531,11 @@ function mouse(document: Document, move: MouseMove): Outcome {
 			if (named === "left" && count === 2) {
 				send(clicked, "dblclick", { "detail": count });
 			}
+		}
+
+		// (what had it captured wasn't what's under it)
+		if (captured !== null) {
+			mouseOver(document, hitAtPoint(document, x, y) ?? document.documentElement, { ...move, "type": "move" });
 		}
 
 		if (named === "right" && menuOnUp()) {
@@ -1198,9 +1282,20 @@ export function run(document: Document, op: Op): Outcome {
 				return { "done": true, "value": null };
 			}
 
-			const box = element.getBoundingClientRect();
+			const { x, y, width, height } = element.getBoundingClientRect();
+			const at = { "x": x, "y": y };
 
-			return { "done": true, "value": { "x": box.x, "y": box.y, "width": box.width, "height": box.height } };
+			// (where it is on the page, through every frame it's in, as the mouse is told where to go)
+			for (let within = element; within.ownerDocument !== document;) {
+				within = windowOf(within).frameElement;
+
+				const { "x": left, "y": top } = pointIn(within, 0, 0);
+
+				at.x -= left;
+				at.y -= top;
+			}
+
+			return { "done": true, "value": { ...at, "width": width, "height": height } };
 		}
 		case "inputValue": {
 			if (!["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName)) {
