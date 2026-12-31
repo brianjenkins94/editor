@@ -138,5 +138,5 @@ export const browserFrame = recipe({
 	"minHeight": 0,
 	"& > iframe": { "border": 0, "width": "100%" },
 	"& > [data-page]": { "flex": "1 1 auto", "minHeight": 0, "background": "Canvas" },
-	"& > :not([data-page], inline-form)": { "flex": "0 0 45%", "minHeight": 0, "borderBlockStart": "var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border)" }
+	"& > :not([data-page], inline-form, action-callout)": { "flex": "0 0 45%", "minHeight": 0, "borderBlockStart": "var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border)" }
 });

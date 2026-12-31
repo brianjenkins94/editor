@@ -2,13 +2,21 @@
 // opened it, each naming the preview window it's in. The page stays off the editor's hub: this is all the editor hears of it (D-56).
 export type FromPage = { "window": string } & ({ "said": Said } | { "joined": true } | { "gone": true });
 
-// A console call, or an error nothing handled: where it was thrown, in the page's own addresses, and its stack.
-export interface Said { "level": "debug" | "info" | "warn" | "error"; "message": string; "frame"?: string; "uncaught"?: { "url"?: string; "line"?: number; "column"?: number; "stack"?: string } }
+// A console call, a request its server refused, or an error nothing handled: where it was thrown, in the page's own
+// addresses, and its stack.
+export interface Said { "level": "debug" | "info" | "warn" | "error"; "message": string; "frame"?: string; "refused"?: true; "uncaught"?: { "url"?: string; "line"?: number; "column"?: number; "stack"?: string } }
 
 // What a preview window's page said, from the shell to the workbench, which shows it. None said: its page is gone.
 export const PREVIEW_SAID = "preview.said";
 
 export interface PreviewSaid { "window": string; "said"?: Said }
+
+// A page that failed, from the workbench to the shell, which shows it on its window and answers with what's chosen.
+export const PREVIEW_FAILED = "preview.failed";
+
+export interface PreviewFailed { "window": string; "label": string; "place"?: string }
+
+export type FailedChoice = "open" | "console" | "dismiss";
 
 export const PAGE_TAP = "editor.page-tap";
 
@@ -125,9 +133,53 @@ export function installPageTap(channel: string, named: string): void {
 		}
 	}, { "once": true });
 
+	// (as its server has it: without the tab's own address in front)
+	const pathOf = (url: string): string => {
+		const { href, origin, pathname, search } = new URL(url, location.href);
+
+		try {
+			return origin === location.origin
+				? decodeURIComponent(pathname.replace(/^.*\/__virtual__\/[^/]+\/\d+(?=\/)/u, "")) + search
+				: href;
+		} catch {
+			return href;
+		}
+	};
+
+	// What a module threw, where the browser says only "Script error.", as Chrome does of what it made itself (a refused
+	// request read as JSON) while the module was still loading. One that failed fails the same way asked for again, and
+	// isn't run again.
+	const thrownLoading = async (): Promise<Error | undefined> => {
+		// (import as the browser has it: a bundler makes one of its own of it. An app may not allow this)
+		// eslint-disable-next-line no-new-func, ts/no-implied-eval -- it's this file's own text
+		const imported = new Function("url", "return import(url)") as (url: string) => Promise<unknown>;
+
+		for (const { src } of document.querySelectorAll<HTMLScriptElement>("script[type=module][src]")) {
+			try {
+				await imported(src);
+			} catch (error) {
+				return error as Error;
+			}
+		}
+
+		return undefined;
+	};
+
 	addEventListener("error", (event) => {
-		// (a resource that didn't load is an error event too, at its element, and isn't thrown)
-		if (event instanceof ErrorEvent) {
+		// (a resource that didn't load is an error event too, at its element, and isn't thrown: without a script, its page may be nothing)
+		if (event.target instanceof HTMLScriptElement) {
+			say({ "level": "error", "message": `Unable to load ${pathOf(event.target.src)}`, "uncaught": {} });
+		} else if (event instanceof ErrorEvent && event.message === "Script error.") {
+			void thrownLoading().catch(() => undefined).then((error: Error | undefined) => {
+				say({
+					"level": "error",
+					"message": error === undefined
+						? event.message
+						: `Uncaught ${String(error)}`,
+					"uncaught": { "stack": error?.stack }
+				});
+			});
+		} else if (event instanceof ErrorEvent) {
 			say({
 				"level": "error",
 				"message": event.message === ""
@@ -141,7 +193,17 @@ export function installPageTap(channel: string, named: string): void {
 				}
 			});
 		}
-	});
+	}, true);
+
+	// (each thing the page asked for, once it's answered: the browser's own console names one refused, and nothing it throws does)
+	new PerformanceObserver((list) => {
+		for (const { name, responseStatus } of list.getEntries() as PerformanceResourceTiming[]) {
+			if (responseStatus >= 400) {
+				say({ "level": "warn", "message": `${String(responseStatus)} ${pathOf(name)}`, "refused": true });
+			}
+		}
+	}).observe({ "type": "resource", "buffered": true });
+
 	addEventListener("unhandledrejection", (event) => {
 		const reason = event.reason as unknown;
 

@@ -28,6 +28,35 @@ const port = (window as any).__editorTap.connect();
 port.postMessage({ "\\0hub": { "subject": "$sys.log.shop", "data": { "kind": "log", "level": "info", "message": "opened the till", "attrs": {}, "time": Date.now(), "depth": 0 } } });
 `;
 
+test("a page that fails as it loads says why on its window, with what its server refused it, and the line opens", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...devApp("dark", ""),
+		"dark/src/main.ts": "const map = await (await fetch(\"/assets/map one.json\")).json();\n\ndocument.querySelector(\"#app\")!.textContent = map.name;\n"
+	});
+	const { input } = await openTerminal(workbench);
+
+	await input.pressSequentially("cd dark && vite\n");
+
+	const notice = previewWindows(page).locator("action-callout");
+
+	await expect(notice).toContainText("is not valid JSON", { "timeout": 90_000 });
+	await expect(notice).toContainText("404 /assets/map one.json");
+	await notice.getByText("Dismiss").click();
+	await expect(notice).toHaveCount(0);
+
+	// Loaded again as it fails another way, it says that, and where, and nothing once it's mended.
+	await openFile(workbench, "dark/src/main.ts");
+	await retype(workbench, "document.querySelector(\"#app\"!.textContent = \"mended\";\n");
+	await expect(notice).toContainText("dark/src/main.ts:1:", { "timeout": 60_000 });
+	await openFile(workbench, "dark/index.html");
+	await notice.getByText("Open main.ts:1").click();
+	await expect(workbench.locator(".tab.active")).toContainText("main.ts", { "timeout": 30_000 });
+	await expect(notice).toHaveCount(0);
+	await retype(workbench, "document.querySelector(\"#app\")!.textContent = \"mended\";\n");
+	await expect(previewWindows(page).frameLocator("iframe").locator("#app")).toHaveText("mended", { "timeout": 60_000 });
+	await expect(notice).toHaveCount(0);
+});
+
 test("a page's console is in its window's Output, and its uncaught errors in Problems on the lines that threw them", async ({ page }) => {
 	const workbench = await openEditor(page, { ...devApp("shop", ""), "shop/src/main.ts": fails + joins });
 

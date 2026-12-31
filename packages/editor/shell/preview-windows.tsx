@@ -476,7 +476,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		}
 	});
 
-	installPreviewReports(hub);
+	installPreviewReports(hub, (window) => windowAt({ "key": window.slice(PREVIEW_WINDOW.length) })?.querySelector<BrowserFrame>("browser-frame") ?? undefined);
 	installPreviewCdp(hub, (asked) => {
 		const element = windowAt(asked);
 		const frame = element?.querySelector("iframe");

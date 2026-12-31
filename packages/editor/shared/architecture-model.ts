@@ -779,6 +779,11 @@ const subjects: SubjectFamily[] = [
 		"to": ["workbench"]
 	},
 	{
+		"pattern": "preview.failed",
+		"from": ["workbench"],
+		"to": ["shell"]
+	},
+	{
 		"pattern": "preview.restart",
 		"from": ["shell"],
 		"to": ["workbench"]
