@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "ChatLog",
+          "tagName": "chat-log",
+          "description": "A conversation that stays at its end as more is said, unless its reader has gone back up.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "label",
+              "description": "Whose conversation it is, for who can't see it."
+            }
+          ],
+          "slots": [
+            {
+              "name": "",
+              "description": "What was said, oldest first: chat-messages, and marker-lines between them. More can come, at either end."
+            }
+          ],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": []
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "ChatLog",
+          "declaration": {
+            "name": "ChatLog",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "chat-log",
+          "declaration": {
+            "name": "ChatLog",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

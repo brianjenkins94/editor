@@ -1,32 +1,37 @@
 /**
  * An agent session whose debug-mcp didn't get the port (NEXT.md item 2, *Working in it*: one session a machine drove the
  * editor, and a second had no tools, nothing saying why). Its stdio is relayed, message for message, to the MCP the
- * port's debug-mcp serves over HTTP (sessions.ts): the same tools, tabs and records. When that one goes (its session
- * ended), this one takes the port itself, or relays to whichever did: its client's `initialize` is asked again of the new
- * one, and its client is told the tools may have changed. A call that was waiting on the old one fails, saying so, rather
- * than run twice. A port another program holds is said in the session's instructions, which its agent reads.
+ * port's debug-mcp serves over a WebSocket (sessions.ts): the same tools, tabs and records. When that one goes (its
+ * session ended), this one takes the port itself, or relays to whichever did: its client's `initialize`, if it opened with
+ * one, and the streams it holds open are asked again of the new one, and its client is told the tools may have changed. A
+ * call that was waiting on the old one fails, saying so, rather than run twice. A port another program holds is said in
+ * the session's instructions, which its agent reads.
  */
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import type { JSONRPCMessage, JSONRPCRequest } from "@modelcontextprotocol/sdk/types.js";
+import type { JSONRPCMessage, JSONRPCRequest, Transport } from "@modelcontextprotocol/server";
 import type { DebugMcp } from "./server";
 import * as fs from "@brianjenkins94/util/fs";
 import { LOCAL_DIR } from "@brianjenkins94/util/silo/layout";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import { InMemoryTransport, isInitializeRequest, McpServer } from "@modelcontextprotocol/server";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as path from "node:path";
-import { createMcpServer } from "./mcp";
+import { WebSocket } from "ws";
+import { serveAgent } from "./mcp";
 import { createDebugMcp } from "./server";
 import { HERE, MCP_PATH } from "./sessions";
+import { socketTransport } from "./socket-transport";
 
-/** Where a session's messages go: the port's debug-mcp over HTTP, this process's own once it holds the port, or, the port
+/** The requests that are answered only as they end: what each opens goes on until then. */
+const STREAMS = new Set(["events/stream", "subscriptions/listen"]);
+/** Where a message of a stream's says which one: the id of the request that opened it. */
+const STREAM_ID = "io.modelcontextprotocol/subscriptionId";
+
+/** Where a session's messages go: the port's debug-mcp over a WebSocket, this process's own once it holds the port, or, the port
  *  another program's, a server with nothing but instructions saying so. */
 export interface Upstream {
 	"transport": Transport;
 	"kind": "relayed" | "own" | "none";
-	/** Whether it can still answer (relayed: whether its debug-mcp still has this session). */
-	"alive": () => Promise<boolean>;
+	/** Whether it can still answer. */
+	"alive": () => boolean;
 }
 
 /** How many times the port is looked at, taken or relayed to, before the session is told another program has it. */
@@ -38,26 +43,22 @@ const PROBE_MS = 2000;
 
 const pause = async (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-/** What's on `port`: a debug-mcp (and whether it has `session` open), nothing listening, or another program. */
-async function onPort(port: number, session?: string): Promise<{ "is": "debug-mcp" | "nothing" | "other"; "open"?: boolean }> {
+/** What's on `port`: a debug-mcp, nothing listening, or another program. */
+async function onPort(port: number): Promise<"debug-mcp" | "nothing" | "other"> {
 	try {
-		const response = await fetch(`http://localhost:${String(port)}${MCP_PATH}${session === undefined
-			? ""
-			: `?session=${encodeURIComponent(session)}`}`, {
+		const response = await fetch(`http://localhost:${String(port)}${MCP_PATH}`, {
 			"signal": AbortSignal.timeout(PROBE_MS)
 		});
-		const said = await response.json().catch(() => undefined) as { "server"?: unknown; "open"?: unknown } | undefined;
+		const said = await response.json().catch(() => undefined) as Partial<typeof HERE> | undefined;
 
-		return said?.server === HERE.server
-			? { "is": "debug-mcp", "open": said.open === true }
-			: { "is": "other" };
+		return said?.server === HERE.server && said.over === HERE.over
+			? "debug-mcp"
+			: "other";
 	} catch (error) {
 		// (refused, on either of localhost's addresses: nothing listening; anything else — a timeout — something that is)
-		return {
-			"is": JSON.stringify((error as { "cause"?: unknown }).cause ?? {}, ["code", "errors"]).includes("ECONNREFUSED")
-				? "nothing"
-				: "other"
-		};
+		return JSON.stringify((error as { "cause"?: unknown }).cause ?? {}, ["code", "errors"]).includes("ECONNREFUSED")
+			? "nothing"
+			: "other";
 	}
 }
 
@@ -71,17 +72,20 @@ export interface Port {
 }
 
 /** Where each tool's use is kept: DEBUG_MCP_USAGE_FILE (`none`, nowhere), else where silo keeps what's this machine's, in
- *  the repository it was started in (its root's .silo/local), else the folder itself. */
-function usageFile(): { "usageFile"?: string } {
-	const asked = process.env["DEBUG_MCP_USAGE_FILE"];
+ *  the repository it was started in (its root's .silo/local), else the folder itself. What the person asks is beside it. */
+function files(): { "usageFile"?: string; "questionsFile"?: string } {
+	const asked = process.env["DEBUG_MCP_USAGE_FILE"] ?? "";
 
-	if (asked !== undefined && asked !== "") {
-		return asked === "none" ? {} : { "usageFile": path.resolve(asked) };
+	if (asked === "none") {
+		return {};
 	}
 
 	const git = fs.closest(process.cwd(), ".git");
+	const usageFile = asked === ""
+		? path.join(git === undefined ? process.cwd() : path.dirname(git), LOCAL_DIR, "agent-tools.json")
+		: path.resolve(asked);
 
-	return { "usageFile": path.join(git === undefined ? process.cwd() : path.dirname(git), LOCAL_DIR, "agent-tools.json") };
+	return { "usageFile": usageFile, "questionsFile": path.join(path.dirname(usageFile), "questions.db") };
 }
 
 /** `port`, for a session to be served on: taken, or relayed to. */
@@ -93,7 +97,7 @@ export function portOf(port: number): Port {
 			return owned;
 		}
 
-		const debugMcp = createDebugMcp({ "port": port, ...usageFile() });
+		const debugMcp = createDebugMcp({ "port": port, ...files() });
 
 		try {
 			await debugMcp.whenListening;
@@ -122,36 +126,36 @@ export function portOf(port: number): Port {
 				if (own !== undefined) {
 					const [ours, theirs] = InMemoryTransport.createLinkedPair();
 
-					await createMcpServer(own).connect(own.agent.observe(theirs));
+					serveAgent(own, theirs);
 
 					return {
 						"transport": ours,
 						"kind": "own",
-						"alive": async () => true
+						"alive": () => true
 					};
 				}
 
 				const there = await onPort(port);
 
-				if (there.is === "debug-mcp") {
-					const transport = new StreamableHTTPClientTransport(new URL(`http://localhost:${String(port)}${MCP_PATH}`));
+				if (there === "debug-mcp") {
+					const socket = new WebSocket(`ws://localhost:${String(port)}${MCP_PATH}`);
 
 					return {
-						"transport": transport,
+						"transport": socketTransport(socket),
 						"kind": "relayed",
-						"alive": async () => (await onPort(port, transport.sessionId)).open === true
+						"alive": () => socket.readyState === WebSocket.OPEN
 					};
 				}
 
-				if (there.is === "other" || tries === TRIES) {
+				if (there === "other" || tries === TRIES) {
 					const [ours, theirs] = InMemoryTransport.createLinkedPair();
 
-					await new McpServer({ "name": "debug-mcp", "version": "0.0.0" }, { "instructions": `debug-mcp has none of the editor's tools in this session: port ${String(port)} is held by a program that isn't a debug-mcp this new (an older checkout's, or another program), so this one couldn't take it or relay to it. Free the port (\`lsof -ti :${String(port)}\` says what has it) and reconnect this MCP server.` }).connect(theirs);
+					serveStdio(() => new McpServer({ "name": "debug-mcp", "version": "0.0.0" }, { "instructions": `debug-mcp has none of the editor's tools in this session: port ${String(port)} is held by a program that isn't a debug-mcp this new (an older checkout's, or another program), so this one couldn't take it or relay to it. Free the port (\`lsof -ti :${String(port)}\` says what has it) and reconnect this MCP server.` }), { "transport": theirs });
 
 					return {
 						"transport": ours,
 						"kind": "none",
-						"alive": async () => true
+						"alive": () => true
 					};
 				}
 
@@ -171,7 +175,9 @@ export async function relay(client: Transport, connect: () => Promise<Upstream>,
 	let upstream: Upstream | undefined;
 	let initialize: JSONRPCRequest | undefined;
 	let initialized = false;
-	/** The client's requests the upstream hasn't answered. */
+	/** The streams the client holds open, by the request that opened each. */
+	const streams = new Map<number | string, JSONRPCRequest>();
+	/** The client's other requests the upstream hasn't answered. */
 	const waiting = new Set<number | string>();
 	/** Those still being sent: one whose send fails is sent again to the next upstream, not refused. */
 	const sending = new Set<number | string>();
@@ -201,26 +207,16 @@ export async function relay(client: Transport, connect: () => Promise<Upstream>,
 
 			if ("id" in message && message.id !== undefined && ("result" in message || "error" in message)) {
 				waiting.delete(message.id);
-
-				// (initialize's answer: what's asked of it from now on says which version was agreed)
-				const agreed = "result" in message
-					? (message.result as { "protocolVersion"?: unknown }).protocolVersion
-					: undefined;
-
-				if (typeof agreed === "string") {
-					next.transport.setProtocolVersion?.(agreed);
-				}
+				streams.delete(message.id);
 			}
 
 			void client.send(message).catch(() => undefined);
 		};
 
 		next.transport.onerror = (error) => {
-			void next.alive().then((alive) => {
-				if (!alive) {
-					lose(next, error.message);
-				}
-			});
+			if (!next.alive()) {
+				lose(next, error.message);
+			}
 		};
 
 		next.transport.onclose = () => { lose(next, "it closed"); };
@@ -243,13 +239,25 @@ export async function relay(client: Transport, connect: () => Promise<Upstream>,
 				throw new Error(`initialize, asked again, failed: ${JSON.stringify(answer)}`);
 			}
 
-			next.transport.setProtocolVersion?.((answer.result as { "protocolVersion": string }).protocolVersion);
-
 			if (initialized) {
 				await next.transport.send({ "jsonrpc": "2.0", "method": "notifications/initialized" });
 			}
 
 			await client.send({ "jsonrpc": "2.0", "method": "notifications/tools/list_changed" }).catch(() => undefined);
+		}
+
+		for (const [id, opening] of streams) {
+			await next.transport.send(opening);
+
+			if (opening.method === "subscriptions/listen") {
+				await client.send({
+					"jsonrpc": "2.0",
+					"method": "notifications/tools/list_changed",
+					"params": {
+						"_meta": { [STREAM_ID]: id }
+					}
+				}).catch(() => undefined);
+			}
 		}
 
 		upstream = next;
@@ -300,7 +308,9 @@ export async function relay(client: Transport, connect: () => Promise<Upstream>,
 				return;
 			}
 
-			if (request !== undefined) {
+			const opens = "method" in message && STREAMS.has(message.method);
+
+			if (request !== undefined && !opens) {
 				waiting.add(request);
 				sending.add(request);
 			}
@@ -314,6 +324,10 @@ export async function relay(client: Transport, connect: () => Promise<Upstream>,
 					initialize = message as JSONRPCRequest;
 				} else if ("method" in message && message.method === "notifications/initialized") {
 					initialized = true;
+				} else if (opens) {
+					streams.set(request, message as JSONRPCRequest);
+				} else if ("method" in message && message.method === "notifications/cancelled") {
+					streams.delete((message.params as { "requestId": number | string }).requestId);
 				}
 
 				return;
@@ -323,7 +337,7 @@ export async function relay(client: Transport, connect: () => Promise<Upstream>,
 				waiting.delete(request);
 
 				// (not sent, as its upstream is gone: once more, to the next)
-				if (attempt === 1 && !await to.alive()) {
+				if (attempt === 1 && !to.alive()) {
 					lose(to, error instanceof Error
 						? error.message
 						: String(error));
@@ -350,10 +364,6 @@ export async function relay(client: Transport, connect: () => Promise<Upstream>,
 	return {
 		"close": async () => {
 			closed = true;
-
-			if (upstream?.transport instanceof StreamableHTTPClientTransport) {
-				await upstream.transport.terminateSession().catch(() => undefined);
-			}
 
 			await upstream?.transport.close().catch(() => undefined);
 		}

@@ -1,23 +1,29 @@
 /** @jsxImportSource preact */
 import type { ComponentChildren } from "preact";
-import type { ReaderState, Requests } from "..";
+import type { ReaderState, Requests, TurnShown } from "..";
+import type { PersonAsked } from "../../person-asks";
 import type { Entry } from "../keywords";
 import type { Node } from "../markdown";
 import type { MarkOptions, Sentence } from "../marks";
 import type { Question } from "../questions";
 import { Fragment, render } from "preact";
-import { useEffect, useId, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { readerStyles } from "theme/styles/reader";
 import { parse, textOf } from "../markdown";
 import "@brianjenkins94/async-view";
+import "@brianjenkins94/chat-log";
+import "@brianjenkins94/chat-message";
 import "@brianjenkins94/heading-row";
+import "@brianjenkins94/inline-form";
 import "@brianjenkins94/share-bar";
+import "@brianjenkins94/turn-cost";
 import "theme";
 import "theme/components/badge";
 import "theme/components/button";
 import "theme/components/button-group";
 import "theme/components/callout";
 import "theme/components/checkbox";
+import "theme/components/details";
 import "theme/components/divider";
 import "theme/components/input";
 import "theme/components/textarea";
@@ -176,6 +182,118 @@ function Keyword({ node, entry, children }: { "node": Node; "entry": Entry; "chi
 	);
 }
 
+function took(ms: number) {
+	const seconds = Math.round(ms / 1000);
+
+	return seconds < 60
+		? `${String(seconds)} s`
+		: seconds < 3600
+			? `${String(Math.floor(seconds / 60))} min ${String(seconds % 60)} s`
+			: `${String(Math.floor(seconds / 3600))} h ${String(Math.floor(seconds % 3600 / 60))} min`;
+}
+
+// What the person said, and the answer it got with what that took. (each message keeps the one element it's given)
+function Exchange({ turn, children }: { "turn": TurnShown; "children": ComponentChildren }) {
+	return (
+		<>
+			{/* WORKAROUND: an element has a `when()` of its own (EventTarget's, in Chromium), which Preact would set in the attribute's place */}
+			<chat-message ref={(message: HTMLElement | null) => { message?.setAttribute("when", new Date(turn.at).toLocaleString()); }} own author="You">{turn.said}</chat-message>
+
+			<chat-message plain author="Claude">
+				<div class="wa-stack wa-gap-s">
+					{children}
+
+					<turn-cost label="This turn" note={took(turn.ms)} busy={!turn.ended} cost={turn.cost} />
+				</div>
+			</chat-message>
+		</>
+	);
+}
+
+function Answered({ answer }: { "answer": string }) {
+	const tree = useMemo(() => parse(answer), [answer]);
+
+	return <>{inline(tree.children)}</>;
+}
+
+function lookingAt({ path, line, selected }: PersonAsked["looking"]) {
+	const [first] = selected;
+
+	return `${path}:${String(first?.from ?? line)}${first === undefined || first.from === first.to
+		? ""
+		: `–${String(first.to)}`}`;
+}
+
+// What you asked from here, and its answer once it has one, which can come after others asked later.
+function Asked({ question }: { "question": PersonAsked }) {
+	const { id, at, text, looking, answer } = question;
+
+	return (
+		<>
+			{/* WORKAROUND: as in Exchange */}
+			<chat-message
+				ref={(message: HTMLElement | null) => { message?.setAttribute("when", new Date(at).toLocaleString()); }}
+				own
+				author="You, from the editor"
+				note={looking === undefined
+					? undefined
+					: lookingAt(looking)}
+			>
+				{text}
+
+				<wa-button slot="actions" size="s" appearance="plain" onClick={() => { void ask("drop", { "id": id }); }}>Forget it</wa-button>
+			</chat-message>
+
+			{/* (a message takes what it holds as it's made, so an answer is one of its own) */}
+			{answer === undefined
+				? <chat-message key="waits" plain author="Claude" busy />
+				: <chat-message key="answered" plain author="Claude"><Answered answer={answer} /></chat-message>}
+		</>
+	);
+}
+
+// Where you ask your agent, whatever it's doing. (the editor says which of its tabs it's in)
+function AskBox({ listening }: { "listening": number }) {
+	const form = useRef<HTMLElement & { "value": string }>(null);
+	const [problem, setProblem] = useState("");
+
+	useEffect(function() {
+		// (one sent again as it failed is the same question)
+		let key = crypto.randomUUID();
+
+		async function send(event: Event) {
+			try {
+				await ask("ask", {
+					"text": (event as CustomEvent<string>).detail,
+					"key": key,
+					"tab": new URLSearchParams(location.search).get("tab") ?? undefined
+				});
+				key = crypto.randomUUID();
+				form.current.value = "";
+				setProblem("");
+			} catch (error) {
+				setProblem(error.message);
+			}
+		}
+
+		const element = form.current;
+
+		element.addEventListener("send", send);
+
+		return () => { element.removeEventListener("send", send); };
+	}, []);
+
+	return (
+		<>
+			<inline-form ref={form} multiline label="Ask your agent" label-hidden placeholder="Ask your agent about what you're looking at" action="Ask" problem={problem} />
+
+			{listening === 0
+				? <small class="wa-color-text-quiet">It hears with its next call to the editor. To be told as you ask, tell it once: “Subscribe to debug-mcp's questions.waiting event.”</small>
+				: null}
+		</>
+	);
+}
+
 function wordsIn(sentences: Sentence[], tier: Sentence["tier"]) {
 	return sentences.filter((sentence) => sentence.tier === tier).reduce((sum, sentence) => sum + sentence.words, 0);
 }
@@ -187,7 +305,7 @@ function Meter({ sentences }: { "sentences": Sentence[] }) {
 	const all = highlighted + plain + dimmed;
 
 	return (
-		<div class="wa-stack wa-gap-2xs">
+		<>
 			<span>
 				<strong>{highlighted}</strong>
 
@@ -202,7 +320,7 @@ function Meter({ sentences }: { "sentences": Sentence[] }) {
 					{ "label": "Dimmed", "amount": dimmed }
 				]}
 			/>
-		</div>
+		</>
 	);
 }
 
@@ -417,25 +535,38 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 		return draw(tree?.children ?? []);
 	}
 
+	const said = [
+		...state.turns.map((each, index) => ({
+			"at": Date.parse(each.at),
+			"shown": (
+				<Exchange key={each.at} turn={each}>
+					{index < state.turns.length - 1
+						? <Answered answer={each.answer} />
+						: turn.replied.length === 0
+							? <span class="wa-color-text-quiet">Claude hasn't replied yet.</span>
+							: drawReply()}
+				</Exchange>
+			)
+		})),
+		...state.asked.map((question) => ({ "at": question.at, "shown": <Asked key={question.id} question={question} /> }))
+	].toSorted((one, other) => one.at - other.at).map(({ shown }) => shown);
+
 	return (
-		<main class="reader wa-stack wa-gap-l">
-			<section class="wa-stack wa-gap-2xs" aria-label="Topics">
-				{state.topics.map((topic) => (
-					<div key={topic.at} class="wa-cluster wa-gap-xs">
-						<wa-badge variant={TOPIC_VARIANTS[topic.type]}>{topic.type}</wa-badge>
+		<main class="reader wa-stack wa-flex-nowrap wa-gap-m">
+			<heading-row
+				level="1"
+				heading={waiting === 0
+					? "Nothing needs you"
+					: waiting === 1
+						? "1 needs you"
+						: `${waiting} need you`}
+			>
+				<wa-button slot="actions" variant="brand" onClick={() => { void copy(); }}>Copy replies</wa-button>
+			</heading-row>
 
-						<span>{topic.name}</span>
-
-						{topic.original === topic.name
-							? null
-							: <small class="wa-color-text-quiet">{"was: " + topic.original}</small>}
-					</div>
-				))}
-
-				{state.reading > 0
-					? <small class="wa-color-text-quiet">{`Haiku is reading ${state.reading} more…`}</small>
-					: null}
-			</section>
+			{copied === ""
+				? null
+				: <small role="status">{copied}</small>}
 
 			<async-view problem={state.trouble} />
 
@@ -457,77 +588,70 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 				</wa-callout>
 			))}
 
-			<header class="wa-stack wa-gap-s">
-				<heading-row
-					level="1"
-					heading={waiting === 0
-						? "Nothing needs you"
-						: waiting === 1
-							? "1 needs you"
-							: `${waiting} need you`}
-				>
-					<wa-button slot="actions" variant="brand" onClick={() => { void copy(); }}>Copy replies</wa-button>
-				</heading-row>
+			<turn-cost label="The whole session" cost={state.cost} />
 
-				{copied === ""
-					? null
-					: <small role="status">{copied}</small>}
+			<chat-log label="The session">
+				{said}
+			</chat-log>
 
-				<Meter sentences={sentences} />
+			<AskBox listening={state.listening} />
 
-				<div class="wa-cluster wa-gap-m">
-					<wa-button-group label="View">
-						<wa-button size="s" appearance={digest ? "outlined" : "filled"} aria-pressed={!digest} onClick={() => { setDigest(false); }}>Marked</wa-button>
+			<wa-details summary="Topics, and how the reply is marked">
+				<div class="wa-stack wa-gap-m">
+					<section class="wa-stack wa-gap-2xs" aria-label="Topics">
+						{state.topics.map((topic) => (
+							<div key={topic.at} class="wa-cluster wa-gap-xs">
+								<wa-badge variant={TOPIC_VARIANTS[topic.type]}>{topic.type}</wa-badge>
 
-						<wa-button size="s" appearance={digest ? "filled" : "outlined"} aria-pressed={digest} onClick={() => { setDigest(true); }}>Highlights only</wa-button>
-					</wa-button-group>
+								<span>{topic.name}</span>
 
-					<wa-checkbox size="s" checked={reasons} onChange={() => { setReasons(!reasons); }}>Reasons</wa-checkbox>
+								{topic.original === topic.name
+									? null
+									: <small class="wa-color-text-quiet">{"was: " + topic.original}</small>}
+							</div>
+						))}
 
-					<wa-checkbox size="s" checked={hideDimmed} onChange={() => { setHideDimmed(!hideDimmed); }}>Hide dimmed</wa-checkbox>
+						{state.reading > 0
+							? <small class="wa-color-text-quiet">{`Haiku is reading ${state.reading} more…`}</small>
+							: null}
+					</section>
+
+					<Meter sentences={sentences} />
+
+					<div class="wa-cluster wa-gap-m">
+						<wa-button-group label="View">
+							<wa-button size="s" appearance={digest ? "outlined" : "filled"} aria-pressed={!digest} onClick={() => { setDigest(false); }}>Marked</wa-button>
+
+							<wa-button size="s" appearance={digest ? "filled" : "outlined"} aria-pressed={digest} onClick={() => { setDigest(true); }}>Highlights only</wa-button>
+						</wa-button-group>
+
+						<wa-checkbox size="s" checked={reasons} onChange={() => { setReasons(!reasons); }}>Reasons</wa-checkbox>
+
+						<wa-checkbox size="s" checked={hideDimmed} onChange={() => { setHideDimmed(!hideDimmed); }}>Hide dimmed</wa-checkbox>
+
+						<wa-input size="s" label="On-topic for" placeholder="The reply's own question" value={options.question} onInput={(event) => { onOptions({ ...options, "question": (event.currentTarget as HTMLInputElement).value }); }} />
+
+						<wa-input
+							size="s"
+							type="number"
+							min="0"
+							max="6"
+							label="On-topic lines"
+							value={String(options.lines)}
+							onInput={(event) => {
+								onOptions({
+									...options,
+									"lines": Number((event.currentTarget as HTMLInputElement).value)
+								});
+							}}
+						/>
+
+						<wa-input size="s" type="number" min="50" max="95" step="5" label="Repeat at overlap, %" value={String(Math.round(options.overlap * 100))} onChange={(event) => { onOptions({ ...options, "overlap": Number((event.currentTarget as HTMLInputElement).value) / 100 }); }} />
+					</div>
+
+					<small class="wa-color-text-quiet">{`Marks ${marked.fingerprint}: the same text and settings always get the same marks.`}</small>
 				</div>
-			</header>
-
-			<article class="wa-stack wa-gap-s">
-				<small class="wa-color-text-quiet">
-					{"You said: " + (turn.said.length > 200
-						? turn.said.slice(0, 200) + "…"
-						: turn.said)}
-				</small>
-
-				{turn.replied.length === 0
-					? <span class="wa-color-text-quiet">Claude hasn't replied yet.</span>
-					: drawReply()}
-
-				{turn.ended || turn.replied.length === 0
-					? null
-					: <small class="wa-color-text-quiet">Claude is still working…</small>}
-			</article>
-
-			<footer class="wa-stack wa-gap-s">
-				<div class="wa-cluster wa-gap-m wa-align-items-end">
-					<wa-input size="s" label="On-topic for" placeholder="The reply's own question" value={options.question} onInput={(event) => { onOptions({ ...options, "question": (event.currentTarget as HTMLInputElement).value }); }} />
-
-					<wa-input
-						size="s"
-						type="number"
-						min="0"
-						max="6"
-						label="On-topic lines"
-						value={String(options.lines)}
-						onInput={(event) => {
-							onOptions({
-								...options,
-								"lines": Number((event.currentTarget as HTMLInputElement).value)
-							});
-						}}
-					/>
-
-					<wa-input size="s" type="number" min="50" max="95" step="5" label="Repeat at overlap, %" value={String(Math.round(options.overlap * 100))} onChange={(event) => { onOptions({ ...options, "overlap": Number((event.currentTarget as HTMLInputElement).value) / 100 }); }} />
-				</div>
-
-				<small class="wa-color-text-quiet">{`Marks ${marked.fingerprint}: the same text and settings always get the same marks.`}</small>
-			</footer>
+			</wa-details>
 		</main>
 	);
 }

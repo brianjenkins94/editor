@@ -13,17 +13,27 @@
  * read-only but payloads_capture; the page tools (page-tools.ts) act on the live editor, which only links to debug-mcp
  * in dev (localhost, or `?debug`).
  */
+import type { StdioServerHandle } from "@modelcontextprotocol/server/stdio";
+import type { Transport } from "@modelcontextprotocol/server";
 import type { DebugMcp } from "./server";
 import { serveJobs } from "@brianjenkins94/util/mcp/jobs";
 import { registerTool } from "@brianjenkins94/util/mcp/tool";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { syncPageTools } from "./page-tools";
 import { createToolsContext } from "./tools/context";
 import { FAMILIES } from "./tools";
 
-/** Build the MCP server exposing the debug-mcp's store. Connect it to a transport (stdio) to serve. */
-export function createMcpServer(debugMcp: DebugMcp): McpServer {
-	const server = new McpServer({ "name": "debug-mcp", "version": "0.0.0" });
+/** An agent's session, served over `transport` in whichever version of the protocol it opens with. */
+export function serveAgent(debugMcp: DebugMcp, transport: Transport, session?: string): StdioServerHandle {
+	return serveStdio(() => createMcpServer(debugMcp), { "transport": debugMcp.agent.observe(transport, session) });
+}
+
+/** The MCP server exposing the debug-mcp's store. */
+function createMcpServer(debugMcp: DebugMcp): McpServer {
+	const server = new McpServer({ "name": "debug-mcp", "version": "0.0.0" }, {
+		"extensions": [debugMcp.person.events]
+	});
 	const context = createToolsContext(debugMcp);
 
 	for (const family of FAMILIES) {
@@ -40,7 +50,12 @@ export function createMcpServer(debugMcp: DebugMcp): McpServer {
 	const sync = syncPageTools(server, debugMcp);
 
 	// (one of several sessions, relayed (sessions.ts), ends before debug-mcp does: its page tools stop following the tabs)
-	server.server.onclose = () => { sync.dispose(); };
+	const previous = server.server.onclose;
+
+	server.server.onclose = () => {
+		sync.dispose();
+		previous?.();
+	};
 
 	return server;
 }

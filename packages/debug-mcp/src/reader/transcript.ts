@@ -1,13 +1,17 @@
+import type { Spent } from "./cost";
 import type { Message } from "./marks";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as fs from "@brianjenkins94/util/fs";
+import { counter, nothingSpent } from "./cost";
 
 export interface Turn {
 	"at": string;
+	"until": string;
 	"said": string;
 	"replied": Message[];
 	"ended": boolean;
+	"spent": Spent;
 }
 
 export interface Session {
@@ -15,6 +19,11 @@ export interface Session {
 	"turns": Turn[];
 }
 
+interface Read { "bytes": number; "turns": Turn[]; "counter": ReturnType<typeof counter> }
+
+const NEWLINE = 10;
+// What's read of a transcript: most of one is Claude Code's own bookkeeping.
+const LINES = /"type":"(?:assistant|user)"|"compact_boundary"|"queued_command"/u;
 const WORKTREE = /[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/u;
 
 // Claude Code keeps a folder's transcripts under the folder's path, and moves a session's as it enters a worktree.
@@ -51,21 +60,30 @@ function saidOn(line): string {
 		: said;
 }
 
-function addTo(turns: Turn[], line) {
+function addTo({ turns, "counter": { count } }: Read, line) {
 	if (line.isSidechain === true) {
 		return;
 	}
 
 	const said = saidOn(line);
+
+	if (said === "" && turns.length > 0) {
+		count(line, turns.at(-1).spent);
+		turns.at(-1).until = line.timestamp;
+	}
+
 	const turn = turns.at(-1);
 
 	if (said !== "") {
 		turns.push({
 			"at": line.timestamp,
+			"until": line.timestamp,
 			"said": said,
 			"replied": [],
-			"ended": false
+			"ended": false,
+			"spent": nothingSpent()
 		});
+		count(line, turns.at(-1).spent);
 	} else if (line.type === "assistant" && turn !== undefined) {
 		const text = textOf(line.message.content);
 
@@ -77,33 +95,55 @@ function addTo(turns: Turn[], line) {
 	}
 }
 
-export function replyOf(turn: Turn) {
+export function replyOf(turn: Pick<Turn, "replied">) {
 	return turn.replied.map((message) => message.text).join("\n\n");
+}
+
+// The lines written since it was last read. A session of weeks is a gigabyte, more than a string can hold, so it's read
+// a piece at a time. (the last line is still being written until its newline is)
+async function readOn(read: Read, file: string) {
+	let rest = Buffer.alloc(0);
+
+	for await (const chunk of fs.createReadStream(file, { "start": read.bytes, "highWaterMark": 1024 * 1024 })) {
+		const bytes = Buffer.concat([rest, chunk]);
+		let from = 0;
+
+		for (let to = bytes.indexOf(NEWLINE); to !== -1; to = bytes.indexOf(NEWLINE, from)) {
+			const line = bytes.toString("utf8", from, to);
+
+			if (LINES.test(line)) {
+				addTo(read, JSON.parse(line));
+			}
+
+			from = to + 1;
+		}
+
+		read.bytes += from;
+		rest = bytes.subarray(from);
+	}
+
+	read.counter.settle();
 }
 
 // The session the person last wrote to, which isn't the one last written: another may be working on its own.
 export function sessions(root: string, projects = path.join(os.homedir(), ".claude", "projects")) {
-	const read = new Map<string, { "written": number; "lines": number; "turns": Turn[] }>();
+	const kept = new Map<string, Read & { "reading": Promise<void> }>();
 
-	async function turnsIn(file: string, written: number) {
+	// (one reading at a time, as a second would count the same lines again)
+	async function turnsIn(file: string) {
 		const id = path.basename(file, ".jsonl");
-		const kept = read.get(id) ?? { "written": 0, "lines": 0, "turns": [] };
+		const read = kept.get(id) ?? {
+			"bytes": 0,
+			"turns": [],
+			"counter": counter(),
+			"reading": Promise.resolve()
+		};
 
-		read.set(id, kept);
+		kept.set(id, read);
+		read.reading = read.reading.catch(() => undefined).then(() => readOn(read, file));
+		await read.reading;
 
-		if (kept.written !== written) {
-			const lines = (await fs.readFile(file)).split("\n");
-
-			// (the last line is still being written until its newline is)
-			for (const line of lines.slice(kept.lines, -1)) {
-				addTo(kept.turns, JSON.parse(line));
-			}
-
-			kept.lines = lines.length - 1;
-			kept.written = written;
-		}
-
-		return kept.turns;
+		return read.turns;
 	}
 
 	return async function latest(): Promise<Session | undefined> {
@@ -115,7 +155,7 @@ export function sessions(root: string, projects = path.join(os.homedir(), ".clau
 				break;
 			}
 
-			const turns = await turnsIn(file, written);
+			const turns = await turnsIn(file);
 
 			if (turns.length > 0 && (found === undefined || turns.at(-1).at > found.turns.at(-1).at)) {
 				found = {

@@ -1,5 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Cost } from "@brianjenkins94/turn-cost";
 import type { Rolldown } from "vite";
+import type { PersonAsked, PersonAsks } from "../person-asks";
 import type { Linked } from "./keywords";
 import type { Marked, MarkOptions } from "./marks";
 import type { Question } from "./questions";
@@ -7,7 +9,8 @@ import type { Topic } from "./topics";
 import type { Session, Turn } from "./transcript";
 import * as path from "node:path";
 import * as url from "node:url";
-import { answer, bodyOf, isLocal } from "../sessions";
+import { answer, bodyOf, EDITORS, isLocal } from "../sessions";
+import { costOf } from "./cost";
 import { keywords } from "./keywords";
 import { mark } from "./marks";
 import { answeredBy, recordQuestions, sortQuestions } from "./questions";
@@ -19,13 +22,25 @@ const READER_PATH = "/reader/";
 // What the page asks for, by path under READER_PATH.
 export interface Requests {
 	"state": { "takes": MarkOptions; "gives": ReaderState };
+	"ask": { "takes": { "text": string; "key": string; "tab"?: string }; "gives": null };
+	"drop": { "takes": { "id": string }; "gives": null };
 	"answered": { "takes": { "said": string; "questions": string[] }; "gives": number[] };
 	"record": { "takes": { "questions": Pick<Question, "feature" | "text">[] }; "gives": null };
 }
 
+export interface TurnShown extends Pick<Turn, "at" | "ended" | "said"> {
+	// What it was answered with in the end: its last message.
+	"answer": string;
+	"ms": number;
+	"cost": Cost;
+}
+
 export interface ReaderState {
 	"session": string;
-	"turn": Turn;
+	// What all of it took, and its last turns, the newest last.
+	"cost": Cost;
+	"turns": TurnShown[];
+	"turn": Omit<Turn, "spent">;
 	"marked": Marked;
 	// What the reply names that has a record, by the record's id.
 	"records": Linked["records"];
@@ -35,12 +50,19 @@ export interface ReaderState {
 	// The reply's asks, by ref, once it's ended and Haiku has sorted them.
 	"questions": Record<string, Question>;
 	"trouble": string;
+	// What you asked it from here, and how many sessions are told as you do.
+	"asked": PersonAsked[];
+	"listening": number;
 }
 
 export interface ReaderOptions {
 	"root"?: string;
 	"projects"?: string;
 }
+
+// (a session of weeks has hundreds, and what's asked about is seldom far back)
+const SHOWN = 20;
+const SAID_CHARACTERS = 500;
 
 const TYPES = { ".css": "text/css", ".html": "text/html", ".js": "text/javascript" };
 
@@ -67,8 +89,21 @@ async function buildPage() {
 	]));
 }
 
+function shownOf({ at, until, said, replied, ended, spent }: Turn): TurnShown {
+	return {
+		"at": at,
+		"ended": ended,
+		"said": said.length > SAID_CHARACTERS
+			? said.slice(0, SAID_CHARACTERS) + "…"
+			: said,
+		"answer": replied.at(-1)?.text ?? "",
+		"ms": Date.parse(until) - Date.parse(at),
+		"cost": costOf([spent])
+	};
+}
+
 // The session reader: its page, and what only that page may ask, since a transcript holds whatever the agent read.
-export function sessionReader({ root = process.cwd(), projects }: ReaderOptions = {}) {
+export function sessionReader(person: () => PersonAsks, { root = process.cwd(), projects }: ReaderOptions = {}) {
 	const latest = sessions(root, projects);
 	const timelineOf = timelines();
 	let page: ReturnType<typeof buildPage> | undefined;
@@ -122,13 +157,15 @@ export function sessionReader({ root = process.cwd(), projects }: ReaderOptions 
 
 			const { topics, reading, trouble } = timelineOf(session);
 			const questions = questionsOf(session);
-			const turn = session.turns.at(-1);
+			const { spent, ...turn } = session.turns.at(-1);
 			const marked = mark(turn.replied, options);
 			const link = await linkerOf(session.id + turn.at + replyOf(turn).length);
 			const { tree, records } = link(marked.tree);
 
 			return {
 				"session": session.id,
+				"cost": costOf(session.turns.map((each) => each.spent)),
+				"turns": session.turns.slice(-SHOWN).map(shownOf),
 				"turn": turn,
 				"marked": { ...marked, "tree": tree },
 				"records": records,
@@ -137,8 +174,20 @@ export function sessionReader({ root = process.cwd(), projects }: ReaderOptions 
 				"questions": questions.questions,
 				"trouble": questions.trouble === ""
 					? trouble
-					: questions.trouble
+					: questions.trouble,
+				"asked": await person().list(),
+				"listening": person().listening()
 			};
+		},
+		"ask": async function({ text, key, tab }) {
+			await person().ask(text, key, tab);
+
+			return null;
+		},
+		"drop": async function({ id }) {
+			await person().drop(id);
+
+			return null;
 		},
 		"answered": ({ said, questions }) => answeredBy(said, questions),
 		"record": async function({ questions }) {
@@ -172,7 +221,14 @@ export function sessionReader({ root = process.cwd(), projects }: ReaderOptions 
 			if (file === undefined) {
 				response.writeHead(404).end();
 			} else {
-				response.writeHead(200, { "content-type": TYPES[path.extname(name)] ?? "application/octet-stream" }).end(file);
+				// (the editor shows it in a window of its own, and an isolated page frames only what says it may be: that page
+				// can't read this one, being another site's)
+				response.writeHead(200, {
+					"content-type": TYPES[path.extname(name)] ?? "application/octet-stream",
+					"content-security-policy": `frame-ancestors 'self' http://localhost:* http://127.0.0.1:* ${EDITORS.join(" ")}`,
+					"cross-origin-embedder-policy": "credentialless",
+					"cross-origin-resource-policy": "cross-origin"
+				}).end(file);
 			}
 		}
 	}

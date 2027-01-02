@@ -30,6 +30,24 @@ export const activityWidth = recipe({
 	"&:not([progress]) wa-progress-bar": { "visibility": "hidden" }
 });
 
+// What someone said: as wide as it needs, and never the whole line, so whose it is shows.
+export const bubble = recipe({
+	"& > wa-callout": { "maxWidth": "80%" }
+});
+
+// A picture and a bar as small as the words they go with.
+export const slight = recipe({
+	"& wa-avatar": { "--size": "var(--wa-form-control-height)" },
+	"& wa-progress-bar": { "--track-height": "var(--wa-space-2xs)" }
+});
+
+// A conversation, as tall as its room, and the way back to its end.
+export const conversation = recipe({
+	"height": "100%",
+	"overflowY": "auto",
+	"& > [data-newest]": { "position": "sticky", "bottom": "0" }
+});
+
 // A pane: its title's line, a body that scrolls and a footer, whatever order they're given in. What it's given stays its
 // own child, placed by its slot, so a framework's nodes stay where it put them.
 export const paneGrid = recipe({

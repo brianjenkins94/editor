@@ -3,8 +3,7 @@ import { stylesheet } from "../stitches";
 
 export const readerStyles = stylesheet({
 	".reader": {
-		"maxWidth": "80ch",
-		"margin": "0 auto",
+		"height": "100vh",
 		"padding": "var(--wa-space-l)"
 	},
 	".sentence": {

@@ -3,7 +3,9 @@
 //
 //   node --import tsx --test --test-global-setup=test/architecture-harness.ts test/agent-tools/agent-pane.ts
 import assert from "node:assert/strict";
+import * as path from "node:path";
 import { after, before, test } from "node:test";
+import * as fs from "@brianjenkins94/util/fs";
 import { relayWebSocket } from "@brianjenkins94/util/playwright/relay";
 import { until } from "@brianjenkins94/util/until";
 
@@ -14,10 +16,16 @@ import { startSession, URL_UNDER_TEST } from "../architecture-harness";
 
 let debugMcp;
 let mcp;
+let projects: string;
 let session;
 
 before(async () => {
-	debugMcp = createDebugMcp({ "port": 0, "cdp": false });
+	projects = await fs.mkdtemp(path.join(fs.tmpdir(), "agent-pane-"));
+	debugMcp = createDebugMcp({
+		"port": 0,
+		"cdp": false,
+		"reader": { "root": "/code/editor", "projects": projects }
+	});
 
 	const port = await debugMcp.whenListening;
 
@@ -34,6 +42,7 @@ after(async () => {
 	await mcp?.client.close();
 	await session?.close("agent-pane");
 	await debugMcp?.close();
+	await fs.rm(projects, { "recursive": true, "force": true });
 });
 
 test("a held call opens the pane and waits there for the person, and each says how it went", async () => {
@@ -80,6 +89,65 @@ test("a held call opens the pane and waits there for the person, and each says h
 	assert.equal(await list.count(), 1);
 	await row("four/**").locator("wa-button", { "hasText": "Allow" }).click();
 	assert.notEqual((await kept).isError, true);
+});
+
+test("the agent's session opens in a window: what was said, and what each turn took", async () => {
+	const { page } = session;
+	const own = `http://localhost:${String(await debugMcp.whenListening)}`;
+	const line = (type: string, second: number, rest: object) => JSON.stringify({ "type": type, "timestamp": new Date(Date.UTC(2026, 11, 31, 9, 0, second)).toISOString(), ...rest }) + "\n";
+	const said = (second: number, text: string) => line("user", second, { "origin": { "kind": "human" }, "message": { "content": text } });
+	const replied = (second: number, id: string, reason: string, ...content: object[]) => line("assistant", second, { "message": { "id": id, "stop_reason": reason, "usage": { "input_tokens": 100, "output_tokens": 40, "cache_read_input_tokens": 2000 }, "content": content } });
+
+	await fs.mkdir(path.join(projects, "-code-editor"));
+	await fs.writeFile(path.join(projects, "-code-editor", "mine.jsonl"), [
+		said(0, "move the file"),
+		replied(4, "one", "tool_use", { "type": "tool_use", "id": "call", "name": "Bash", "input": { "command": "mv a b" } }),
+		line("user", 6, { "message": { "content": [{ "type": "tool_result", "tool_use_id": "call", "is_error": true, "content": "no such file" }] } }),
+		replied(9, "two", "end_turn", { "type": "text", "text": "There's no file a. Should I make it?" }),
+		said(20, "yes"),
+		replied(24, "three", "end_turn", { "type": "text", "text": "Made it." })
+	].join(""));
+	// (this page's debug-mcp is at 7378, as far as it knows)
+	await page.route("http://localhost:7378/reader/**", async (route) => {
+		const request = route.request();
+
+		await route.fulfill({
+			"response": await route.fetch({
+				"url": request.url().replace("http://localhost:7378", own),
+				"headers": { ...request.headers(), "origin": own }
+			})
+		});
+	});
+
+	await page.locator("icon-button[icon=message-square]").click();
+
+	const inside = page.locator("app-window[label='Agent session']").frameLocator("iframe");
+
+	await inside.getByText("Made it.").waitFor({ "timeout": 60_000 });
+	assert.deepEqual(await inside.locator("chat-message[own]").evaluateAll((messages) => messages.map((message) => message.querySelector("chat-bubble").textContent)), ["move the file", "yes"]);
+	assert.deepEqual(await inside.locator("turn-cost activity-row").evaluateAll((rows) => rows.map((row) => [row.getAttribute("label"), row.getAttribute("summary"), row.getAttribute("status")])), [
+		["The whole session", "1 call · 120 written · 6K read again · 8 wasted", "1 failed"],
+		["This turn", "1 call · 80 written · 4K read again · 8 wasted", "1 failed"],
+		["This turn", "0 calls · 40 written · 2K read again", null]
+	]);
+
+	// A second click brings the same one forward.
+	await page.locator("icon-button[icon=message-square]").click();
+	assert.equal(await page.locator("app-window[label='Agent session']").count(), 1);
+
+	// What's asked in it is about what's in front of the person in the editor, and its answer comes there.
+	await session.request("files.write", { "path": "asked/add.ts", "content": "export const add = 1;\n" }, 30_000);
+	await session.open("asked/add.ts");
+	await inside.locator("inline-form textarea").fill("What is this for?");
+	await inside.locator("inline-form").getByRole("button", { "name": "Ask" }).click();
+	await inside.getByText("asked/add.ts:1").waitFor({ "timeout": 30_000 });
+
+	const { asks } = (await debugMcp.asks.list())[0];
+
+	assert.equal(asks.text, "What is this for?");
+	assert.equal(asks.looking.path, "asked/add.ts");
+	assert.notEqual((await mcp.call("jobs_answer", { "question": asks.id, "answer": "It **adds**." })).isError, true);
+	await inside.locator("chat-message strong", { "hasText": "adds" }).waitFor({ "timeout": 30_000 });
 });
 
 test("where the address asks for a debug-mcp that isn't linked, the pane is there and says why: the browser hasn't allowed it, or it isn't running", async () => {

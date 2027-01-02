@@ -1,0 +1,24 @@
+{
+  "name": "@brianjenkins94/turn-cost",
+  "version": "0.0.0",
+  "description": "<turn-cost>, what a stretch of an agent's work took, its calls, failures and tokens, tool by tool; and turnCost(), the same as a function. Web Awesome's elements, which it requires (D-68).",
+  "type": "module",
+  "scripts": {
+    "dev": "util-dev",
+    "test": "node --import tsx ../../packages/silo/cli/index.ts test --files \"test/page.ts\" --run \"node --import tsx --test\""
+  },
+  "exports": {
+    ".": "./src/turn-cost.ts"
+  },
+  "customElements": "custom-elements.json",
+  "license": "MIT",
+  "dependencies": {
+    "@brianjenkins94/activity-row": "file:../activity-row",
+    "@brianjenkins94/data-table": "file:../data-table",
+    "@brianjenkins94/detail-list": "file:../detail-list",
+    "theme": "file:../../packages/theme"
+  },
+  "peerDependencies": {
+    "@awesome.me/webawesome": ">=3"
+  }
+}

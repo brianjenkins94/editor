@@ -8,10 +8,10 @@
  * taken and goes through the one that has it (relay.ts).
  */
 import type { Relay } from "./relay";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
 import * as fs from "@brianjenkins94/util/fs";
-import { createMcpServer } from "./mcp";
+import { serveAgent } from "./mcp";
 import { portOf, relay } from "./relay";
 
 function resolvePort(): number {
@@ -39,7 +39,7 @@ async function main(): Promise<void> {
 		relayed = await relay(stdio, port.connect);
 	} else {
 		console.error(`[debug-mcp] WebSocket collector listening on ws://localhost:${String(resolvePort())}`);
-		await createMcpServer(debugMcp).connect(debugMcp.agent.observe(stdio));
+		serveAgent(debugMcp, stdio);
 		console.error("[debug-mcp] MCP server ready on stdio");
 	}
 

@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "ChatMessage",
+          "tagName": "chat-message",
+          "description": "A turn in a conversation: who, what they said, and how it stands.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "author",
+              "description": "Who said it."
+            },
+            {
+              "name": "initials",
+              "description": "Their initials, or a letter or two that stand for them, beside it."
+            },
+            {
+              "name": "when",
+              "description": "When, beside who."
+            },
+            {
+              "name": "own",
+              "description": "It's the reader's own."
+            },
+            {
+              "name": "plain",
+              "description": "What's said is on the page itself, with no bubble, for long answers."
+            },
+            {
+              "name": "note",
+              "description": "How it stands, small, under it: Delivered."
+            },
+            {
+              "name": "busy",
+              "description": "More is on its way."
+            }
+          ],
+          "slots": [
+            {
+              "name": "",
+              "description": "What was said. A chat-bubble, a file-attachment or a step-trace in it stands on its own, and the rest goes in a bubble."
+            },
+            {
+              "name": "actions",
+              "description": "What can be done about it, under it, one element."
+            }
+          ],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-avatar",
+            "wa-callout",
+            "wa-icon",
+            "wa-spinner"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "ChatMessage",
+          "declaration": {
+            "name": "ChatMessage",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "chat-message",
+          "declaration": {
+            "name": "ChatMessage",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

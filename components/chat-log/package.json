@@ -1,0 +1,23 @@
+{
+  "name": "@brianjenkins94/chat-log",
+  "version": "0.0.0",
+  "description": "<chat-log>, a conversation that stays at its end as more is said; and chatLog(), the same as a function. Web Awesome's elements, which it requires (D-68).",
+  "type": "module",
+  "scripts": {
+    "dev": "util-dev",
+    "test": "node --import tsx ../../packages/silo/cli/index.ts test --files \"test/page.ts\" --run \"node --import tsx --test\""
+  },
+  "exports": {
+    ".": "./src/chat-log.ts"
+  },
+  "customElements": "custom-elements.json",
+  "license": "MIT",
+  "dependencies": {
+    "@brianjenkins94/chat-message": "file:../chat-message",
+    "@brianjenkins94/icon-button": "file:../icon-button",
+    "theme": "file:../../packages/theme"
+  },
+  "peerDependencies": {
+    "@awesome.me/webawesome": ">=3"
+  }
+}

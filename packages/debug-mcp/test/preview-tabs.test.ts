@@ -3,7 +3,7 @@
 // real WebSocket.
 import type { Hub } from "@brianjenkins94/hub";
 
-import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import type { Client } from "@modelcontextprotocol/client";
 import type { TestClient } from "../src/testing";
 import * as assert from "node:assert/strict";
 import { after, before, test } from "node:test";

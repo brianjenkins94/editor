@@ -4,7 +4,8 @@
   "parent": "F-8",
   "owns": [
     ".mcp.json",
-    "npm:@modelcontextprotocol/sdk",
+    "npm:@modelcontextprotocol/client",
+    "npm:@modelcontextprotocol/server",
     "npm:@types/ws",
     "npm:ws",
     "npm:zod",

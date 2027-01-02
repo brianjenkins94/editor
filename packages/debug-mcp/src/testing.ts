@@ -3,9 +3,8 @@
  * client wired to a debug-mcp in memory, with `call` returning a tool's result parsed.
  */
 import type { DebugMcp } from "./server";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createMcpServer } from "./mcp";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { serveAgent } from "./mcp";
 
 export interface TestClient {
 	"client": Client;
@@ -18,7 +17,7 @@ export async function connectTestClient(debugMcp: DebugMcp): Promise<TestClient>
 	const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
 	const client = new Client({ "name": "test", "version": "0.0.0" });
 
-	await createMcpServer(debugMcp).connect(debugMcp.agent.observe(serverSide));
+	serveAgent(debugMcp, serverSide);
 	await client.connect(clientSide);
 
 	return {

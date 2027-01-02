@@ -8,7 +8,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { AgentCalls, AgentToolCall } from "./agent";
+import type { ToolResult } from "@brianjenkins94/util/mcp/tool";
 import type { AgentAsks } from "./agent-asks";
+import type { Looking, PersonAsks } from "./person-asks";
 import type { Exchanges } from "./exchanges";
 import type { Hub, RpcClient } from "@brianjenkins94/hub";
 import type { WebSocket } from "ws";
@@ -35,10 +37,15 @@ import { exchangesOn } from "./exchanges";
 import { INSPECTOR_PATH } from "./hold";
 import { otlpReceiver } from "./otlp";
 import { cdpMemory } from "./cdp-memory";
+import { callTab } from "./forward";
 import { sayGone } from "./gone";
+import { personAsks } from "./person-asks";
 import { sessionReader } from "./reader";
-import { LOOPBACK, mcpSessions } from "./sessions";
+import { EDITORS, LOOPBACK, mcpSessions } from "./sessions";
 import { RecordStore } from "./store";
+
+// (the editor answers from what it has: one that takes longer is busy, and the question goes without)
+const LOOKING_MS = 1500;
 
 /** Origins allowed to connect. Loopback (any port) for local dev, plus where the editor is deployed — so the
  *  PUBLIC site can still reach a debug-mcp on YOUR machine over `ws://localhost` (loopback is exempt from
@@ -60,13 +67,15 @@ function originAllowed(origin: string | undefined, extra: string[]): boolean {
 		}
 	} catch { /* malformed origin — fall through to the allowlist */ }
 
-	return ["https://editor.unusuallygood.dev", "https://brianjenkins94.github.io", ...extra].includes(origin);
+	return [...EDITORS, ...extra].includes(origin);
 }
 
 export interface DebugMcp {
 	"hub": Hub;
-	// (what the tabs ask the agent: agent-asks.ts)
+	// (what the tabs ask the agent, agent-asks.ts, and what the person does)
 	"asks": AgentAsks["jobs"];
+	// (what the person does: person-asks.ts)
+	"person": PersonAsks;
 	// (what inspectors link to, apart from the tabs, and the agent's calls to the tabs as they're shown there: exchanges.ts)
 	"inspectors": Hub;
 	"exchanges": Exchanges;
@@ -103,7 +112,7 @@ export interface DebugMcp {
 	"whenListening": Promise<number>;
 	/** The agent's tool calls, as spans on the `agent` source (agent.ts). */
 	"agent": AgentCalls;
-	/** The other agent sessions served here, relayed over HTTP (sessions.ts): how many are open. */
+	/** The other agent sessions served here, relayed (sessions.ts): how many are open. */
 	"sessions": () => number;
 	"close": () => Promise<void>;
 }
@@ -143,7 +152,7 @@ function agentReport(agent: AgentCalls, request: IncomingMessage, response: Serv
 /** Start the debug-mcp WS server on `port` and return its hub, store, rpc client, and a close handle. */
 /** `cdp`: the browser's DevTools endpoint to read each realm's memory through (cdp-memory.ts) — default DEBUG_MCP_CDP, else
  *  Chromium's usual port, looked for while a tab is linked; `false`, none. */
-export function createDebugMcp(options: { "port": number; "max"?: number; "origins"?: string[]; "cdp"?: string | false; "usageFile"?: string; "reader"?: ReaderOptions } = { "port": 7378 }): DebugMcp {
+export function createDebugMcp(options: { "port": number; "max"?: number; "origins"?: string[]; "cdp"?: string | false; "usageFile"?: string; "questionsFile"?: string; "reader"?: ReaderOptions } = { "port": 7378 }): DebugMcp {
 	const hub = createHub({ "id": "debug-mcp" });
 	const store = new RecordStore({ "max": options.max });
 	const links = new Set<WebSocket>();
@@ -157,7 +166,7 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 	serve(hub, "agent.tools", () => withFindings(agent.usage()));
 	// (another agent session's MCP, relayed: sessions.ts; else a hook's report)
 	const sessions = mcpSessions(() => debugMcp);
-	const reader = sessionReader(options.reader);
+	const reader = sessionReader(() => debugMcp.person, options.reader);
 	// (any agent's own OpenTelemetry, its spans the agent's as the hook's reports are)
 	const otlp = otlpReceiver(agent.file, AGENT_SOURCE);
 	const http = createServer((request, response) => {
@@ -326,6 +335,10 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 	const rpc = createRpcClient(hub);
 
 	server.on("connection", (socket, request) => {
+		if (sessions.serve(socket, request)) {
+			return;
+		}
+
 		if (!originAllowed(request.headers.origin, options.origins ?? [])) {
 			socket.close(1008, "origin not allowed");
 
@@ -394,9 +407,26 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 	});
 
 	const asks = agentAsks(hub, (link) => tabByLink.get(link));
+	const person = personAsks(async function(tab) {
+		try {
+			const { "content": [state] } = await callTab(debugMcp, "tool.editor_state", tab, {}, LOOKING_MS) as ToolResult;
+			const { active } = JSON.parse((state as { "text": string }).text) as { "active"?: Looking };
+
+			return active === undefined
+				? undefined
+				: { "path": active.path, "line": active.line, "selected": active.selected };
+		} catch {
+			// (no editor to ask: it's asked about nothing in particular)
+			return undefined;
+		}
+	}, options.questionsFile);
 	const debugMcp: DebugMcp = {
 		"hub": hub,
-		"asks": asks.jobs,
+		"asks": {
+			"list": async () => [...await person.jobs.list(), ...await asks.jobs.list()],
+			"answer": async (question, answer) => await person.jobs.answer(question, answer) || asks.jobs.answer(question, answer)
+		},
+		"person": person,
 		"inspectors": inspectors,
 		"exchanges": exchanges,
 		"store": store,
@@ -443,13 +473,13 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 				socket.close();
 			}
 
-			void sessions.close();
+			sessions.close();
 			void asks.close();
 
 			agent.dispose();
 			memory?.close();
 			server.close(() => {
-				http.close(() => { resolve(); });
+				http.close(() => { void person.close().finally(resolve); });
 				http.closeAllConnections();
 			});
 		})

@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "DetailList",
+          "tagName": "detail-list",
+          "description": "What's known about one thing: each detail under its name.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "label",
+              "description": "What the details are of, for who can't see it."
+            }
+          ],
+          "slots": [
+            {
+              "name": "",
+              "description": "The details, an element each, whose `data-label` is its name."
+            }
+          ],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": []
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "DetailList",
+          "declaration": {
+            "name": "DetailList",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "detail-list",
+          "declaration": {
+            "name": "DetailList",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -34,7 +34,7 @@ function replied(at: string, text: string, reason: string) {
 
 const jsonl = (lines: object[]) => lines.map((line) => JSON.stringify(line) + "\n").join("");
 
-async function withReader(callback: (reader: { "post": (origin?: string) => Promise<Response>; "write": (folder: string, session: string, lines: object[]) => Promise<void> }) => Promise<void>) {
+async function withReader(callback: (reader: { "post": (origin?: string) => Promise<Response>; "write": (folder: string, session: string, lines: object[]) => Promise<void>; "add": (folder: string, session: string, text: string) => Promise<void> }) => Promise<void>) {
 	const projects = await fs.mkdtemp(path.join(fs.tmpdir(), "reader-"));
 	const debugMcp = createDebugMcp({
 		"port": 0,
@@ -53,7 +53,8 @@ async function withReader(callback: (reader: { "post": (origin?: string) => Prom
 			"write": async function(folder, session, lines) {
 				await fs.mkdir(path.join(projects, folder), { "recursive": true });
 				await fs.writeFile(path.join(projects, folder, session + ".jsonl"), jsonl(lines));
-			}
+			},
+			"add": (folder, session, text) => fs.appendFile(path.join(projects, folder, session + ".jsonl"), text)
 		});
 	} finally {
 		await debugMcp.close();
@@ -118,5 +119,49 @@ test("only the reader's own page is given a transcript", async () => {
 		assert.equal((await post()).status, 200);
 		assert.equal((await post("http://localhost:5173")).status, 403);
 		assert.equal((await post("https://brianjenkins94.github.io")).status, 403);
+	});
+});
+
+test("each turn says what it took, as its transcript is added to, however the last line was cut", async () => {
+	await withReader(async ({ post, write, add }) => {
+		const costs = async () => ((await (await post()).json()) as ReaderState).turns.map(({ cost, ms }) => [
+			cost.written,
+			cost.tools.map(({ name, calls, failed }) => [name, calls, failed]),
+			ms
+		]);
+		const asked = JSON.stringify({
+			"type": "assistant",
+			"timestamp": "2026-12-09T10:00:10.000Z",
+			"message": {
+				"id": "one",
+				"usage": { "input_tokens": 9, "output_tokens": 30 },
+				"content": [
+					{ "type": "tool_use", "id": "a", "name": "Read", "input": {} }
+				]
+			}
+		}) + "\n";
+
+		await write("-code-editor", "mine", [
+			said("2026-12-09T10:00:00.000Z", "read it — now")
+		]);
+		await add("-code-editor", "mine", asked.slice(0, 50));
+		assert.deepEqual(await costs(), [[0, [], 0]]);
+
+		await add("-code-editor", "mine", asked.slice(50) + jsonl([
+			{
+				"type": "user",
+				"timestamp": "2026-12-09T10:00:12.000Z",
+				"message": {
+					"content": [
+						{ "type": "tool_result", "tool_use_id": "a", "content": "no such file", "is_error": true }
+					]
+				}
+			}
+		]));
+		// (asked twice at once, nothing's counted twice)
+		assert.deepEqual(await Promise.all([costs(), costs()]), [
+			[[30, [["Read", 1, 1]], 12_000]],
+			[[30, [["Read", 1, 1]], 12_000]]
+		]);
 	});
 });

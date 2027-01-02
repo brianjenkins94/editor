@@ -10,8 +10,7 @@
  * linked tab didn't answer in time (a page busy starting up), until it does. A tool no connected tab serves any more is
  * removed (the client is told: tools/list_changed).
  */
-import type { ToolResult } from "@brianjenkins94/util/mcp/tool";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer, ToolResult } from "@brianjenkins94/util/mcp/tool";
 import type { PageToolSpec } from "../../observability/src/page-tools";
 import type { DebugMcp } from "./server";
 import { defineTool, fail, ok, removeTool, toolNames, updateTool } from "@brianjenkins94/util/mcp/tool";

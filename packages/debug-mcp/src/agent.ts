@@ -6,8 +6,7 @@
  * editor — as the agent's own client posts it (`POST /agent/tool`, from Claude Code's hooks: ../agent-hook.ts).
  */
 import type { Logger, Span } from "@brianjenkins94/util/logger";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
+import type { JSONRPCMessage, Transport } from "@modelcontextprotocol/server";
 import type { HubLogRecord, RecordStore } from "./store";
 import * as fs from "@brianjenkins94/util/fs";
 import { logger, sinks } from "@brianjenkins94/util/logger";
@@ -56,7 +55,7 @@ export interface AgentCalls {
 	/** Each tool's calls, failures and time so far (`agent.tools`, for the editor's Developer: Show Agents' Tool Use). */
 	"usage": () => ToolUses;
 	/** `transport` with each `tools/call` across it spanned — with its `session` when it's one of several (sessions.ts). */
-	"observe": (transport: Transport, session?: () => string | undefined) => Transport;
+	"observe": (transport: Transport, session?: string) => Transport;
 	/** One the agent's client reported. */
 	"report": (call: AgentToolCall) => void;
 	// A record of the agent's from elsewhere (its own OpenTelemetry: otlp.ts), filed as its spans here are.
@@ -206,7 +205,7 @@ export function agentCalls(store: RecordStore, editorLinked: () => boolean, { us
 					const params = (message.params ?? {}) as { "name"?: unknown; "arguments"?: Record<string, unknown> };
 					const tab = params.arguments?.["tab"];
 
-					open.set(message.id, opened(String(params.name), "editor", { "argBytes": sizeOf(params.arguments), ...typeof tab === "string" ? { "tab": tab } : {}, ...session?.() === undefined ? {} : { "session": session() } }));
+					open.set(message.id, opened(String(params.name), "editor", { "argBytes": sizeOf(params.arguments), ...typeof tab === "string" ? { "tab": tab } : {}, ...session === undefined ? {} : { "session": session } }));
 				}
 
 				outer.onmessage?.(message, extra);

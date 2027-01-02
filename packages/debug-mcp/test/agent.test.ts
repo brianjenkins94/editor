@@ -1,6 +1,5 @@
 // The agent's tool use, observable (src/agent.ts): the editor's tools spanned at the transport, the rest as a hook reports them.
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
+import type { JSONRPCMessage, Transport } from "@modelcontextprotocol/server";
 import * as assert from "node:assert/strict";
 
 import { test } from "node:test";

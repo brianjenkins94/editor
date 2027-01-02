@@ -1,0 +1,11 @@
+{
+  "title": "What an agent's session costs",
+  "why": "Whether an agent does well with its tools is seen where its session is (the user, 2026-12-31): each turn in the session's window says its calls and how many failed, how long it took, and the tokens it wrote, read again and wasted, and opens to each tool's round trip. The whole session's line is above them. It's counted from Claude Code's transcripts, which hold every call with its times and result and every request's tokens, so no hook is installed (packages/debug-mcp/src/reader/cost.ts). A session of weeks is a gigabyte, more than a string can hold, so a transcript is read a piece at a time and then only what's new: 1.1 GB in 3 s, then 4 ms. Wasted is a failed call and its answer, a call made again and answered the same, and context sent again as new because its cache was gone. A tool also has what its answers cost after: their size times the requests that sent them again, which is most of what a session reads. On one session of 27 days that was 842 million tokens for Bash alone, against 4 million wasted in all. A call's own tokens are guessed from its length, as no transcript counts them. A command that ends by printing its exit code counts as a success though what it ran failed, and a subagent's own work isn't counted. Then, files_edit failed 7.3% of the time and files_replace 10.2%, against the client's own Edit at 0.6%: 11 of those 27 failures were text that didn't match (F-278), and 11 the editor not answering in time. agent_usage still counts only the editor's tools, since debug-mcp was started, for an agent to ask.",
+  "parent": "F-36",
+  "owns": [
+    "packages/debug-mcp/src/reader/cost.ts"
+  ],
+  "needs": [
+    "F-279"
+  ]
+}

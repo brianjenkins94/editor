@@ -1,6 +1,6 @@
 {
   "title": "Session reader",
-  "why": "What an agent's reply needs from you is loud, and the rest is quiet: debug-mcp serves a page, http://localhost:7378/reader/, that follows the Claude Code session you last wrote to in this repository or one of its worktrees. Rules, not a model, highlight its last reply's questions, risks and what's for you, and dim filler, repeats and progress notes, which the transcript tells from the answer by the tool call after them, so the same reply always gets the same marks (marks.ts). They read the reply's text, not its Markdown, and each mark goes back to where its sentence was, so a table is still a table, marked by the cell (markdown.ts). What the reply names that has a record is colored by what it is, a feature, a decision, a file or a package, and hovering over it shows the record, a file's or package's being the feature that owns it (keywords.ts). You answer under the sentence, and Copy replies quotes each with its answer, to paste into the app. A question about the product that you leave unanswered is added to its feature's `questions`, unless you let it go or pin it to answer later. Above it is a timeline of the conversation's topics. Haiku writes the timeline and sorts the questions, through `claude -p` on your subscription, never an API key, and only while the page is open. A transcript holds whatever the agent read, so only the page itself is given one: it's served from this machine, not Pages, where the editor runs other people's code on the same origin (reader.test.ts).",
+  "why": "What an agent's reply needs from you is loud, and the rest is quiet: debug-mcp serves a page, http://localhost:7378/reader/, that follows the Claude Code session you last wrote to in this repository or one of its worktrees. The editor shows it in a window of its own, opened from the Agent pane (packages/editor/shell/agent-session.ts). It's a chat to read, its last 20 turns and what each took (F-203), and a box to ask your agent in (F-280); what you answer a reply with goes in Claude Code. Rules, not a model, highlight its last reply's questions, risks and what's for you, and dim filler, repeats and progress notes, which the transcript tells from the answer by the tool call after them, so the same reply always gets the same marks (marks.ts). They read the reply's text, not its Markdown, and each mark goes back to where its sentence was, so a table is still a table, marked by the cell (markdown.ts). What the reply names that has a record is colored by what it is, a feature, a decision, a file or a package, and hovering over it shows the record, a file's or package's being the feature that owns it (keywords.ts). You answer under the sentence, and Copy replies quotes each with its answer, to paste into the app. A question about the product that you leave unanswered is added to its feature's `questions`, unless you let it go or pin it to answer later. Under it is a timeline of the conversation's topics. Haiku writes the timeline and sorts the questions, through `claude -p` on your subscription, never an API key, and only while the page is open. A transcript holds whatever the agent read, so only the page itself is given one: it's served from this machine, not Pages, where the editor runs other people's code on the same origin (reader.test.ts), and the editor's window frames that page, which it can't read.",
   "parent": "F-36",
   "owns": [
     ".env.example",
@@ -11,14 +11,20 @@
     "npm:micromark-extension-gfm-table",
     "npm:porter2",
     "packages/debug-mcp/src/reader/",
-    "packages/debug-mcp/test/reader.test.ts"
+    "packages/debug-mcp/test/reader.test.ts",
+    "packages/editor/shell/agent-session.ts"
   ],
   "needs": [
     "F-1",
     "F-10",
     "F-142",
     "F-146",
-    "F-167"
+    "F-161",
+    "F-167",
+    "F-203",
+    "F-258",
+    "F-259",
+    "F-260"
   ],
   "questions": [
     {

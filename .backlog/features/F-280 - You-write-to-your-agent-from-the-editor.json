@@ -1,0 +1,13 @@
+{
+  "title": "You write to your agent from the editor",
+  "why": "What you're looking at in the editor is asked about there, as many things at once as you like, and the Claude Code session you already have answers each, with no claude -p. The box is in the session window (F-77), on the page debug-mcp serves and not in the editor's own, where other people's code runs on the same origin, and a question goes with the file, line and selection in front of you as you ask it. Each is a job of util's (lib's F-39), answered by its id, so answers come back in any order, each under its question, as Markdown. They're kept in questions.db, in .silo/local, until you forget them, so they outlive the debug-mcp they were asked of, and one sent twice is one question. The same question asked again is looked into again, as the code it's about may have changed. MCP Events (https://modelcontextprotocol.io/extensions/events/overview) tell the session: it subscribes to questions.waiting once, with your approval, and an event says only how many wait, never what they are, which the agent reads with jobs_list. A session takes events between its own turns, so what makes several go at once is that it gives each to a subagent. It's told as you ask, as it subscribes, and once more when one has waited 10 minutes; a session that hasn't subscribed hears with its next call to the editor, as of any job, and the window says so. An event isn't your word: Claude Code treats what it brings as data, so a question asked this way is looked into and answered, and a commit, a push or anything else that needs your say still needs it in Claude Code. It takes CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 in the person's own Claude Code settings, since a project's are ignored, and Events are a beta (https://code.claude.com/docs/en/mcp) that stops after 20 answers with no message from you. A question waits out whatever long turn the session is in, unless a session is kept for them, and a subagent for each loads 11 to 30 thousand tokens, so several small ones could share one: neither is built. Not chosen: a channel, which puts a message in the session but needs a development flag, and doesn't work on the revision of MCP that Events need; and Claude Code's own terminal interface in a window, which knows nothing of the editor.",
+  "parent": "F-36",
+  "owns": [
+    "packages/debug-mcp/src/person-asks.ts",
+    "packages/debug-mcp/test/person-asks.test.ts"
+  ],
+  "needs": [
+    "F-77",
+    "F-229"
+  ]
+}

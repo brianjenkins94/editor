@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "TurnCost",
+          "tagName": "turn-cost",
+          "description": "What a stretch of an agent's work took, on a line: its calls and how many failed, and the tokens it wrote, read again and wasted. It opens to the whole of it, tool by tool.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "label",
+              "description": "What it's the cost of."
+            },
+            {
+              "name": "note",
+              "description": "Something small at the line's end, as how long it all took."
+            },
+            {
+              "name": "busy",
+              "description": "It's still going."
+            }
+          ],
+          "slots": [],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": []
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "TurnCost",
+          "declaration": {
+            "name": "TurnCost",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "turn-cost",
+          "declaration": {
+            "name": "TurnCost",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

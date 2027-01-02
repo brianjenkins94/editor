@@ -1,0 +1,9 @@
+{
+  "title": "turn-cost: what a stretch of an agent's work took",
+  "why": "Its line says how many calls and how many failed, and the tokens written, read again and wasted, and it opens to each tool in a table that sorts. Given the same cost again, it leaves its table as its reader sorted it, since who follows a session asks every second. Its page, made from its examples (components/turn-cost/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/turn-cost/",
+    "npm:@brianjenkins94/turn-cost"
+  ]
+}

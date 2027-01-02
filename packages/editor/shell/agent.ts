@@ -13,6 +13,7 @@ import { statusLine } from "@brianjenkins94/status-line";
 import { titledPane } from "@brianjenkins94/titled-pane";
 import { AGENT_LINKED } from "../shared/agent-link";
 import { agentCalls } from "./agent-calls";
+import { showSession } from "./agent-session";
 import { askedGist, gotGist, said, saidOf } from "./said";
 
 // (as many as debug-mcp keeps)
@@ -221,10 +222,13 @@ export function renderAgent(container: HTMLElement, hub: Hub, { linked, held, en
 	const state = statusLine({ "variant": "danger" });
 	let calls: AgentCalls | undefined;
 	let isLinked = false;
+	let at = "";
 
+	const session = iconButton({ "icon": "message-square", "label": "The agent's session, and what it took" });
 	const hold = iconButton({ "icon": "pause", "label": "Hold the agent's calls to the editor until you allow them" });
 	const clear = iconButton({ "icon": "trash-2", "label": "Clear" });
 
+	session.addEventListener("click", () => { void showSession(at, calls.tab); });
 	hold.addEventListener("click", function() {
 		calls.holding = !calls.holding;
 		hold.toggleAttribute("pressed", calls.holding);
@@ -235,12 +239,14 @@ export function renderAgent(container: HTMLElement, hub: Hub, { linked, held, en
 		const actions = document.createElement("div");
 
 		actions.className = "wa-cluster wa-gap-2xs";
-		actions.append(hold, clear, end);
+		actions.append(session, hold, clear, end);
 		container.append(titledPane({ "heading": "Agent", "actions": [actions], "children": [list.element], "footer": [state] }));
 	}
 
 	hub.subscribe(AGENT_LINKED, function(data) {
 		const { tab, url } = data as AgentLinked;
+
+		at = url;
 
 		if (calls === undefined) {
 			draw();

@@ -2,7 +2,7 @@
 // (observability's servePageToolSet).
 import type { Hub } from "@brianjenkins94/hub";
 
-import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import type { Client } from "@modelcontextprotocol/client";
 import type { PageTool } from "../../observability/src/page-tools";
 import type { Exchange } from "../src/exchanges";
 import type { HeldCall } from "../src/hold";
@@ -566,7 +566,7 @@ test("while something holds the agent's calls, each waits for the person's answe
 		await until("debug-mcp sees the hold", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held")
 			? true
 			: undefined));
-		await assert.rejects(client.callTool({ "name": "game_step", "arguments": {} }, undefined, { "timeout": 300 }), /timed out/u);
+		await assert.rejects(client.callTool({ "name": "game_step", "arguments": {} }, { "timeout": 300 }), /timed out/u);
 		await until("the question taken back", () => (stopped ? true : undefined));
 		late.resolve({ "allow": true });
 		await until("it's kept as unanswered", async () => ((await requestOnce(inspector, EXCHANGES, { "tab": "held" }) as Exchange[]).at(-1).choice === "unanswered"
