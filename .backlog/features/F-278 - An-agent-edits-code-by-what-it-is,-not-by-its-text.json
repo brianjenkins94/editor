@@ -1,5 +1,11 @@
 {
   "title": "An agent edits code by what it is, not by its text",
-  "why": "files_edit finds the exact text it's given and replaces it, so an edit misses when the text has moved on, and says nothing of what it changed. The user, 2026-12-31: it should edit by the language server or BABLR, rather than arbitrary find and replace. The same day, building git config (F-225), ESLint's fixes as a file was saved broke the lines of a call just written, and the next edit, given it as it was written, wasn't found. An edit would name what it's to: a function, a method, an import, a statement in one, as TypeScript or BABLR's tree has it. What's under it is replaced, put before or after it, or taken out, whatever its spacing is now, and what doesn't parse is refused before it's written (F-274). A person's way there first: the same edits from the editor's own refactorings. Text neither reads, a README's, is still found by its text.",
-  "parent": "F-117"
+  "why": "An agent's edit to code is to what's there, not to its text (the user, 2026-12-31: by the language server or BABLR, rather than arbitrary find and replace). files_edit and files_replace took the exact text to replace, so an edit missed once ESLint's fixes, made as a file is saved, had moved the lines of a call just written. In a code file they now read TypeScript's tree of it, in the page, with no project to load (packages/editor/workbench/agent-tools/code-edits.ts). The code to replace is found however it's laid out, and never as part of a longer name. Or a thing is named: a function, a method, a property, an import, a test by its title, from what it's in down to it where its name isn't enough. It's replaced, taken out with its comment and comma, or has code put before or after it. An edit that would leave a file unable to parse is refused, with the line, and changes nothing (F-274). What a save's fixes made of an edit comes back as a diff. Code that doesn't parse as it is, and any other file, is still edited by its exact text. TypeScript's tree and not BABLR's, as it's there for every file at once: BABLR's grammar refuses some, and its first parse of a file takes seconds. Tried 2026-12-31 on 744 of this repository's files: 5,597 statements, properties and imports were each found with their lines joined, and the 4,652 found once were taken out and added beside, every file parsing after; the slowest took 64 ms. A person makes these edits by typing. What isn't measured is whether an agent does better with them.",
+  "parent": "F-117",
+  "owns": [
+    "packages/editor/workbench/agent-tools/code-edits.ts"
+  ],
+  "needs": [
+    "F-274"
+  ]
 }

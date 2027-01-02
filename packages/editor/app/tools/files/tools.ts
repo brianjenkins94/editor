@@ -56,18 +56,25 @@ const files: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "files_edit",
 			"config": {
-				"description": "Replace an exact string in a workspace file — found once (else it fails: give more of the text around it), or every time with all. Matched against the file as the editor has it (unsaved edits included), whitespace and all. Or whole lines by files_read's numbers (lines: [from, to]), for a long cut: the answer has the first and last lines that went, to check they were the ones meant. An open editor shows the change, undo takes it back; then it's saved. Returns { path, replaced, lines?, first?, last?, fixedOnSave?: ESLint's fixes changed more of it as it was saved, so its lines may have moved }.",
+				"description": "Change part of a workspace file. In code (ts, tsx, js…) it's to what's there, as TypeScript parses it, not to its spacing: `old`, the code to replace, is found however it's laid out, though never as part of a longer name; or `in` names the thing, with no `old` for the whole of it. `new` replaces it, \"\" takes it out with its comma, line and comment, and with `at` new goes before or after it, parted as its neighbours are. It must be found once, or say all; one that would leave the file unable to parse is refused, and nothing changes. In any other file `old` is exact text. Or whole lines by files_read's numbers (lines: [from, to]): the answer has the first and last that went, to check they were the ones meant. An open editor shows the change, undo takes it back; then it's saved. Returns { path, replaced, lines?, first?, last?, fixedOnSave?: ESLint's fixes changed more of it as it was saved, diff?: what's there now, where that isn't what was sent }.",
 				"inputSchema": {
 					"path": z.string().describe("The file, relative to the workspace or absolute under it."),
-					"old": z.string().optional().describe("The exact text to replace (or lines)."),
+					"in": z.union([
+						z.string(),
+						z.array(z.string())
+					]).optional().describe("What it's to, by name: a function, class, method, variable, type or property, an import by its module, a test or call that's a statement by its string. Where a name isn't enough, from what it's in down to it: [\"Greeter\", \"greet\"]. With old, where to look."),
+					"old": z.string().optional().describe("The code to replace (or lines); in what isn't code, the exact text."),
+					"at": z.enum(["before", "after"]).optional().describe("Put new beside it, leaving it as it is."),
 					"lines": z.array(z.number().int().positive()).length(2).optional().describe("Lines from and to (1-based, both in), replaced whole by new: end new with a line break to keep one."),
 					"new": z.string().describe("What replaces it."),
 					"all": z.boolean().optional().describe("Replace every occurrence (default: there must be exactly one).")
 				}
 			},
-			"handler": async ({ path, old, "new": replacement, all, lines }, { signal }) => ok(request("files.edit", {
+			"handler": async ({ path, "in": within, old, at, "new": replacement, all, lines }, { signal }) => ok(request("files.edit", {
 				"path": path,
+				"in": within,
 				"old": old,
+				"at": at,
 				"new": replacement,
 				"all": all,
 				"lines": lines
@@ -79,11 +86,16 @@ const files: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "files_replace",
 			"config": {
-				"description": "Replace exact strings across files, all or nothing: each replacement must be found as it says — once (the default), `count` times, or every time with `all` — and none may overlap another, or nothing changes and the answer says each one that didn't hold, and a name to send only those again by (`again`). Then it's one edit (an open editor shows it, one undo takes it back) and every file is saved. Use it for a change that spans files (a signature and its callers); for a rename or a move, code_rename and code_move. With preview, the diff it would make and nothing changed; to see what it broke once made, code_problems. Returns { files: [{ path, replaced }], replaced, fixedOnSave: the files ESLint's fixes changed further as they were saved }, or { preview, replaced, diff }.",
+				"description": "Make several edits, in one file or many, all or nothing. Each is to what files_edit's is (code by what's there or by name, other text exactly), and must be found as it says — once (the default), `count` times, or every time with `all`. None may overlap another, and each file must still parse with all of its own, or nothing changes and the answer says each one that didn't hold, and a name to send only those again by (`again`). Then it's one edit (an open editor shows it, one undo takes it back) and every file is saved. Use it for a change that spans files (a signature and its callers); for a rename or a move, code_rename and code_move. With preview, the diff it would make and nothing changed; to see what it broke once made, code_problems. Returns { files: [{ path, replaced }], replaced, fixedOnSave: the files ESLint's fixes changed further as they were saved, diff?: what those have now }, or { preview, replaced, diff }.",
 				"inputSchema": {
 					"edits": z.array(z.object({
 						"path": z.string().optional().describe("The file, relative to the workspace or absolute under it."),
-						"old": z.string().optional().describe("The exact text to replace."),
+						"in": z.union([
+							z.string(),
+							z.array(z.string())
+						]).optional().describe("What it's to, by name, as files_edit's."),
+						"old": z.string().optional().describe("The code to replace, or the exact text."),
+						"at": z.enum(["before", "after"]).optional().describe("Put new beside it."),
 						"new": z.string().optional().describe("What replaces it."),
 						"edit": z.number().optional().describe("With again: the number of the one it puts right. Alone, that one is left out."),
 						"all": z.boolean().optional().describe("Replace every occurrence, however many."),

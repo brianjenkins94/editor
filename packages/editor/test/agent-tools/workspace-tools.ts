@@ -111,6 +111,33 @@ test("files: written, read numbered, edited (by text, or by lines), replaced acr
 	await assert.rejects(ask("files.delete", { "path": ".git" }), /git's own files/u);
 });
 
+test("code is edited by what it is: found however it's laid out, by its name, or beside it, and never left unable to parse", async () => {
+	await ask("files.write", { "path": "coded/greet.ts", "content": "export function greet(name: string): string {\n\tconst options = { \"loud\": true };\n\n\treturn options.loud ? name.toUpperCase() : name;\n}\n\nexport const LIMIT = 3;\n" });
+
+	const edit = async (change) => ask("files.edit", { "path": "coded/greet.ts", ...change });
+
+	// (as an agent wrote it, whatever a save made of it)
+	assert.equal((await edit({ "old": "const options = {\n\t\"loud\": true\n};", "new": "const options = { \"loud\": false };" })).replaced, 1);
+	assert.match((await edit({ "in": "greet", "at": "after", "new": "export function part(): string { return \"bye\"; }" })).diff, /^\+export function part\(\)/mu);
+	await edit({ "in": "LIMIT", "new": "" });
+
+	const { content } = await ask("files.read", { "path": "coded/greet.ts" });
+
+	assert.match(content, /"loud": false[\s\S]*function part\(\)/u);
+	assert.doesNotMatch(content, /LIMIT/u);
+
+	await assert.rejects(edit({ "old": "opt", "new": "x" }), /only as part of options/u);
+	await assert.rejects(edit({ "old": "return name", "new": "x" }), /isn't in coded\/greet\.ts/u);
+	await assert.rejects(edit({ "in": "greet", "new": "export function greet(( {}" }), /nothing was changed: coded\/greet\.ts wouldn't parse with it: line 1/u);
+	await assert.rejects(ask("files.replace", {
+		"edits": [
+			{ "path": "coded/greet.ts", "in": "part", "new": "export function part() {" }
+		]
+	}), /nothing was changed: edit 1: coded\/greet\.ts wouldn't parse/u);
+	assert.equal((await ask("files.read", { "path": "coded/greet.ts" })).content, content);
+	await ask("files.delete", { "path": "coded" });
+});
+
 test("a package's source is found, searched and read when a glob names node_modules, and left out when none does", async () => {
 	await ask("files.write", { "path": "node_modules/left/index.js", "content": "module.exports = \"left-over\";\n" });
 

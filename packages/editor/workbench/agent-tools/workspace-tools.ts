@@ -1,11 +1,13 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type * as vscodeApi from "vscode";
+import type { Change, CodeEdit } from "./code-edits";
 import { REFS_DIR } from "@brianjenkins94/editor-api/git";
 import { serve } from "@brianjenkins94/hub";
 import { notifications } from "@brianjenkins94/monaco-vscode-api/main";
 import { open as openCompacted } from "@brianjenkins94/util/clp";
 import { CODE } from "../../shared/test-selection";
 import { unifiedDiff } from "../git/git-service";
+import { applied, changesOf, unparsedAt } from "./code-edits";
 
 const ROOT = "/workspace";
 
@@ -22,6 +24,9 @@ const GREP_BYTES = 1_000_000;
 // (how long a save is asked for again, and how often)
 const SAVE_MS = 15_000;
 const SAVE_RETRY_MS = 250;
+
+// (how much of what an edit changed its answer shows)
+const DIFF_CHARACTERS = 4000;
 
 // (how many refused batches of replacements are kept, to be put right)
 const REFUSED = 10;
@@ -137,6 +142,73 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub, fix: (
 		const archive = await openCompacted(await vscode.workspace.fs.readFile(uri) as Uint8Array<ArrayBuffer>);
 
 		return (await archive.records()).map((record) => JSON.stringify(record)).join("\n");
+	};
+
+	// Where an edit is to in a file, and what goes there: in code by what's there (code-edits.ts), and in anything else, code
+	// that doesn't parse as it is among it, by its text.
+	const changesFor = async (uri: vscodeApi.Uri, text: string, { "in": within, old, "new": replacement, at, all, count }: Record<string, unknown>): Promise<Change[]> => {
+		const named = within !== undefined || at !== undefined;
+
+		if (typeof replacement !== "string" || (old === undefined
+			? within === undefined
+			: typeof old !== "string" || old === "") || (at !== undefined && at !== "before" && at !== "after")) {
+			throw new TypeError("it takes { path, old, new } or { path, in, new }: the code to replace or the name of what it's to, and what goes there, or before or after it with at");
+		}
+
+		const wanted = typeof count === "number"
+			? count
+			: all === true
+				? "any"
+				: 1;
+
+		if (CODE.test(uri.path)) {
+			const { "default": ts } = await import("typescript");
+
+			if (named || unparsedAt(ts, uri.path, text) === undefined) {
+				return changesOf(ts, relative(uri), text, {
+					"in": within,
+					"old": old,
+					"new": replacement,
+					"at": at
+				} as CodeEdit, wanted);
+			}
+		} else if (named) {
+			throw new Error(`${relative(uri)} isn't code, so nothing in it is found by its name: say the text to replace, as old`);
+		}
+
+		const places = occurrences(text, old as string);
+
+		if (places.length === 0) {
+			throw new Error(`the text to replace isn't in ${relative(uri)} (it must match exactly — whitespace too)`);
+		}
+
+		if (wanted !== "any" && places.length !== wanted) {
+			throw new Error(`the text to replace is in ${relative(uri)} ${String(places.length)} times, not ${String(wanted)}: give more of it around the one meant, or { all: true } for every one`);
+		}
+
+		return places.map((start) => ({ "start": start, "end": start + (old as string).length, "text": replacement }));
+	};
+
+	// Why an edit isn't made: the file parsed, and wouldn't after it.
+	const wouldBreak = async (uri: vscodeApi.Uri, before: string, after: string): Promise<string | undefined> => {
+		if (!CODE.test(uri.path)) {
+			return undefined;
+		}
+
+		const { "default": ts } = await import("typescript");
+		const broken = unparsedAt(ts, uri.path, after);
+
+		return broken === undefined || unparsedAt(ts, uri.path, before) !== undefined
+			? undefined
+			: `${relative(uri)} wouldn't parse with it: ${broken}`;
+	};
+
+	const shownDiff = (path: string, before: string, after: string): string => {
+		const diff = unifiedDiff(path, before, after);
+
+		return diff.length > DIFF_CHARACTERS
+			? `${diff.slice(0, DIFF_CHARACTERS)}…\n(more: git_diff has it all)\n`
+			: diff;
 	};
 
 	const applyAndSave = async (uri: vscodeApi.Uri, edits: (document: vscodeApi.TextDocument) => { "range": vscodeApi.Range; "text": string }[]): Promise<{ "fixedOnSave"?: true }> => {
@@ -266,7 +338,7 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub, fix: (
 	});
 
 	serve(hub, "files.edit", inTurn(async (args) => {
-		const { path, old, "new": replacement, all, lines } = (args ?? {}) as { "path"?: unknown; "old"?: unknown; "new"?: unknown; "all"?: unknown; "lines"?: unknown };
+		const { path, "in": within, "new": replacement, at, lines } = (args ?? {}) as { "path"?: unknown; "in"?: unknown; "new"?: unknown; "at"?: unknown; "lines"?: unknown };
 		const uri = uriOf(path);
 
 		if (Array.isArray(lines)) {
@@ -291,6 +363,13 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub, fix: (
 			const start = all.slice(0, (from as number) - 1).reduce((at, line) => at + line.length + 1, 0);
 			const end = Math.min(text.length, all.slice(0, to as number).reduce((at, line) => at + line.length + 1, 0));
 			const cut = text.slice(start, end).split("\n");
+			const broken = await wouldBreak(uri, text, applied(text, [
+				{ "start": start, "end": end, "text": replacement }
+			]));
+
+			if (broken !== undefined) {
+				throw new Error(`nothing was changed: ${broken}`);
+			}
 
 			const saved = await applyAndSave(uri, (document) => [
 				{
@@ -311,30 +390,29 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub, fix: (
 			};
 		}
 
-		if (typeof old !== "string" || old === "" || typeof replacement !== "string") {
-			throw new TypeError("files.edit takes { path, old, new, all? }: the exact text to replace, and what replaces it — or { path, lines: [from, to], new }");
-		}
-
 		const { text } = await textOf(uri);
-		const at = occurrences(text, old);
+		const changes = await changesFor(uri, text, args as Record<string, unknown>);
+		const broken = await wouldBreak(uri, text, applied(text, changes));
 
-		if (at.length === 0) {
-			throw new Error(`the text to replace isn't in ${relative(uri)} (it must match exactly — whitespace too)`);
+		if (broken !== undefined) {
+			throw new Error(`nothing was changed: ${broken}`);
 		}
 
-		if (at.length > 1 && all !== true) {
-			throw new Error(`the text to replace is in ${relative(uri)} ${at.length} times: give more of it around the one meant, or { all: true } for every one`);
-		}
-
-		const saved = await applyAndSave(uri, (document) => at.map((index) => ({
-			"range": new vscode.Range(document.positionAt(index), document.positionAt(index + old.length)),
-			"text": replacement
+		const saved = await applyAndSave(uri, (document) => changes.map((change) => ({
+			"range": new vscode.Range(document.positionAt(change.start), document.positionAt(change.end)),
+			"text": change.text
 		})));
 
 		return {
 			"path": relative(uri),
-			"replaced": at.length,
-			...saved
+			"replaced": changes.length,
+			...saved,
+			// (what's there now, where that isn't what was sent)
+			...within === undefined && at === undefined && saved.fixedOnSave === undefined
+				? {}
+				: {
+						"diff": shownDiff(relative(uri), text, (await textOf(uri)).text)
+					}
 		};
 	}));
 
@@ -388,45 +466,26 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub, fix: (
 		const problems: string[] = [];
 
 		for (const [index, each] of (edits as Record<string, unknown>[]).entries()) {
-			const { path, old, "new": replacement, all, count } = each ?? {};
-			const which = `edit ${String(index + 1)}`;
-
-			if (typeof path !== "string" || typeof old !== "string" || old === "" || typeof replacement !== "string") {
-				problems.push(`${which}: it takes { path, old, new, all?, count? }`);
-				continue;
-			}
-
-			let uri: vscodeApi.Uri;
+			const { path } = each ?? {};
 
 			try {
-				uri = uriOf(path);
-				texts.set(uri.toString(), texts.get(uri.toString()) ?? (await textOf(uri)).text);
-			} catch (error) {
-				problems.push(`${which}: ${error instanceof Error
-					? error.message
-					: String(error)}`);
-				continue;
-			}
+				if (typeof path !== "string") {
+					throw new TypeError("it takes a path");
+				}
 
-			const at = occurrences(texts.get(uri.toString()) ?? "", old);
-			const wanted = typeof count === "number"
-				? count
-				: all === true
-					? undefined
-					: 1;
+				const uri = uriOf(path);
+				const text = texts.get(uri.toString()) ?? (await textOf(uri)).text;
 
-			if (at.length === 0) {
-				problems.push(`${which}: its text isn't in ${relative(uri)} (it must match exactly — whitespace too)`);
-			} else if (wanted !== undefined && at.length !== wanted) {
-				problems.push(`${which}: its text is in ${relative(uri)} ${String(at.length)} times, not ${String(wanted)}`);
-			} else {
-				planned.push(...at.map((start) => ({
+				texts.set(uri.toString(), text);
+				planned.push(...(await changesFor(uri, text, each)).map((change) => ({
+					...change,
 					"uri": uri,
-					"start": start,
-					"end": start + old.length,
-					"text": replacement,
 					"edit": index + 1
 				})));
+			} catch (error) {
+				problems.push(`edit ${String(index + 1)}: ${error instanceof Error
+					? error.message
+					: String(error)}`);
 			}
 		}
 
@@ -440,42 +499,46 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub, fix: (
 			}
 		}
 
+		const files = [
+			...new Map(planned.map(({ uri }) => [
+				uri.toString(),
+				uri
+			])).values()
+		].map(function(uri) {
+			const mine = planned.filter((each) => each.uri.toString() === uri.toString());
+			const before = texts.get(uri.toString());
+
+			return {
+				"uri": uri,
+				"edits": [
+					...new Set(mine.map((each) => each.edit))
+				],
+				"before": before,
+				"after": applied(before, mine)
+			};
+		});
+
+		if (problems.length === 0) {
+			for (const { uri, before, after, "edits": its } of files) {
+				const broken = await wouldBreak(uri, before, after);
+
+				if (broken !== undefined) {
+					problems.push(`edit ${its.join(", ")}: ${broken}`);
+				}
+			}
+		}
+
 		if (problems.length > 0) {
 			refuse(edits as Record<string, unknown>[], problems);
 		}
 
 		if (preview === true) {
-			const diffs: string[] = [];
-
-			for (const key of [
-				...new Set(planned.map(({ uri }) => uri.toString()))
-			]) {
-				const text = texts.get(key) ?? "";
-				const mine = planned.filter(({ uri }) => uri.toString() === key);
-				let after = "";
-				let from = 0;
-
-				for (const { start, end, "text": replacement } of mine) {
-					after += text.slice(from, start) + replacement;
-					from = end;
-				}
-
-				diffs.push(unifiedDiff(relative(mine[0].uri), text, after + text.slice(from)));
-			}
-
 			return {
 				"preview": true,
 				"replaced": planned.length,
-				"diff": diffs.join("")
+				"diff": files.map(({ uri, before, after }) => unifiedDiff(relative(uri), before, after)).join("")
 			};
 		}
-
-		const touched = [
-			...new Map(planned.map(({ uri }) => [
-				uri.toString(),
-				uri
-			])).values()
-		];
 
 		const edit = new vscode.WorkspaceEdit();
 		const documents = new Map<string, vscodeApi.TextDocument>();
@@ -507,7 +570,12 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub, fix: (
 				"replaced": planned.filter(({ uri }) => uri.toString() === document.uri.toString()).length
 			})),
 			"replaced": planned.length,
-			"fixedOnSave": fixedOnSave
+			"fixedOnSave": fixedOnSave,
+			...fixedOnSave.length === 0
+				? {}
+				: {
+						"diff": (await Promise.all(files.filter(({ uri }) => fixedOnSave.includes(relative(uri))).map(async ({ uri, before }) => shownDiff(relative(uri), before, (await textOf(uri)).text)))).join("")
+					}
 		};
 	});
 
